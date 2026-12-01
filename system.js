@@ -144,6 +144,14 @@ document.addEventListener('DOMContentLoaded', () => {
             fixtures: 4500,   // per utilities set
             labor: 650        // daily wage PHP
         },
+        permitsRate: 5,
+        contingencyRate: 7,
+        areaRates: {
+            residential: 8000,
+            commercial: 11000,
+            industrial: 6500,
+            agricultural: 1500
+        },
 
         // Detailed House Models (Phase 2 & Phase 3)
         houses: {
@@ -422,7 +430,88 @@ document.addEventListener('DOMContentLoaded', () => {
     // -------------------------------------------------------------
     // INITIALIZATION
     // -------------------------------------------------------------
+    function loadTeamUploadedHousesFromStorage() {
+        try {
+            // Remove any previously loaded team houses so deletions in Super-Admin sync cleanly
+            Object.keys(state.houses).forEach(k => {
+                if (state.houses[k] && state.houses[k].isTeamUploaded) {
+                    delete state.houses[k];
+                }
+            });
+            const raw = localStorage.getItem('AIPROGRES_TEAM_HOUSES_V1');
+            if (!raw) return [];
+            const list = JSON.parse(raw);
+            if (!Array.isArray(list)) return [];
+            list.forEach(th => {
+                if (!th || !th.id || th.approvalStatus !== 'Approved') return;
+                state.houses[th.id] = {
+                    ...th,
+                    isTeamUploaded: true,
+                    price: th.totalCost || 0,
+                    multipliers: th.multipliers || { cement: 146, steel: 975, bricks: 1950, sand: 18, lumber: 609, roof: 75, paint: 65, fixtures: 3 },
+                    adaptations: th.adaptations || ['✓ Reinforced concrete foundation', '✓ Seismic reinforcement', '✓ Elevated floor level']
+                };
+            });
+            return list;
+        } catch (e) {
+            console.warn('Team houses load notice:', e);
+            return [];
+        }
+    }
+
+    function launchProtectedPortal(portalNum) {
+        const nonce = (window.crypto && typeof window.crypto.randomUUID === 'function')
+            ? window.crypto.randomUUID()
+            : (Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12));
+        try {
+            localStorage.setItem('AIPROGRES_PORTAL_GATE_' + portalNum, JSON.stringify({
+                nonce,
+                ts: Date.now()
+            }));
+        } catch (err) {
+            console.warn('Portal gate storage notice:', err);
+        }
+        const target = portalNum === 1 ? 'Super-Admin/super_admin.html' : 'Super-Admin/super_admin2.html';
+        const url = target + '?gate=' + encodeURIComponent(nonce);
+        const tab = window.open(url, '_blank');
+        if (!tab) {
+            window.location.href = url;
+        }
+    }
+
     function init() {
+        try {
+            // Clear any prior shortcut authorization whenever user enters system.html
+            // so typing Super-Admin URLs directly in the address bar is always blocked.
+            localStorage.removeItem('AIPROGRES_PORTAL_GATE_1');
+            localStorage.removeItem('AIPROGRES_PORTAL_GATE_2');
+            sessionStorage.removeItem('AIPROGRES_PORTAL_GATE_1');
+            sessionStorage.removeItem('AIPROGRES_PORTAL_GATE_2');
+            sessionStorage.removeItem('AIPROGRES_PORTAL_ACTIVE_1');
+            sessionStorage.removeItem('AIPROGRES_PORTAL_ACTIVE_2');
+        } catch (e) {}
+        loadTeamUploadedHousesFromStorage();
+        window.addEventListener('storage', (e) => {
+            if (e.key === 'AIPROGRES_TEAM_HOUSES_V1') {
+                loadTeamUploadedHousesFromStorage();
+                const activeRisk = state.locationAnalysis && state.locationAnalysis.gisScore
+                    ? (state.locationAnalysis.gisScore.includes('HIGH') ? 'High Danger Zone' : (state.locationAnalysis.gisScore.includes('LOW') ? 'Stable Low Risk' : 'Moderate Risk'))
+                    : 'Moderate Risk';
+                renderRecommendedHousesGrid(activeRisk);
+                calculateHouseProposal();
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.altKey && e.shiftKey) {
+                if (e.code === 'Digit1' || e.code === 'Numpad1' || e.key === '1' || e.key === '!') {
+                    e.preventDefault();
+                    launchProtectedPortal(1);
+                } else if (e.code === 'Digit2' || e.code === 'Numpad2' || e.key === '2' || e.key === '@') {
+                    e.preventDefault();
+                    launchProtectedPortal(2);
+                }
+            }
+        });
         // Dropdown dynamic changes
         if (provinceSelect) {
             provinceSelect.addEventListener('change', () => {
@@ -700,41 +789,59 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
+        // Load any houses published from Super-Admin/super_admin2.html
+        loadTeamUploadedHousesFromStorage();
+        const teamHouses = Object.values(state.houses).filter(h => h && h.isTeamUploaded);
+        if (teamHouses.length > 0) {
+            // Prioritize designs matching location or universal, then append remaining team designs
+            const matchingTeam = teamHouses.filter(h =>
+                !h.recommendedRisk ||
+                h.recommendedRisk === 'All Risk Zones' ||
+                riskLevel.includes(h.recommendedRisk.split(' ')[0]) ||
+                h.recommendedProvinceKey === provKey
+            );
+            const othersTeam = teamHouses.filter(h => !matchingTeam.includes(h));
+            list = [...matchingTeam, ...othersTeam, ...list];
+        }
+
         // Sanitize list
         list = list.filter(Boolean);
 
         list.forEach(h => {
-            // Calculate dynamic price based on default crew size of 2
+            // Calculate dynamic price (using customRates if published from super_admin2)
+            const rMap = h.customRates ? { ...state.rates, ...h.customRates } : state.rates;
             const defaultDays = h.baseDays;
-            const laborCost = 2 * defaultDays * state.rates.labor;
+            const crew = h.crewSize || 2;
+            const laborCost = crew * defaultDays * rMap.labor;
 
             const mult = h.multipliers;
-            let matCost = (mult.cement * state.rates.cement) +
-                (mult.steel * state.rates.steel) +
-                (mult.bricks * state.rates.bricks) +
-                (mult.sand * state.rates.sand) +
-                (mult.lumber * state.rates.wood) +
-                (mult.roof * state.rates.roof) +
-                (mult.paint * state.rates.paint) +
-                (mult.fixtures * state.rates.fixtures);
+            let matCost = (mult.cement * rMap.cement) +
+                (mult.steel * rMap.steel) +
+                (mult.bricks * rMap.bricks) +
+                (mult.sand * rMap.sand) +
+                (mult.lumber * rMap.wood) +
+                (mult.roof * rMap.roof) +
+                (mult.paint * rMap.paint) +
+                (mult.fixtures * rMap.fixtures);
             if (h.specialty > 0) {
                 matCost += h.specialty;
             }
 
             const isExcluded = !!state.excludeAreaCost;
             const baseCost = matCost + laborCost;
-            const permits = Math.round(baseCost * 0.05);
-            const contingency = Math.round(baseCost * 0.07);
+            const permits = Math.round(baseCost * ((state.permitsRate !== undefined ? state.permitsRate : 5) / 100));
+            const contingency = Math.round(baseCost * ((state.contingencyRate !== undefined ? state.contingencyRate : 7) / 100));
 
-            // Land Quality Rate Mapping
+            // Land Quality Rate Mapping (synced with Super Admin Construction Data)
+            const aRates = state.areaRates || {};
             const areaRateMap = {
-                residential: 8000,
-                commercial: 11000,
-                industrial: 6500,
-                agricultural: 1500,
-                standard: 8000,
-                premium: 11000,
-                luxury: 11000
+                residential: aRates.residential || 8000,
+                commercial: aRates.commercial || 11000,
+                industrial: aRates.industrial || 6500,
+                agricultural: aRates.agricultural || 1500,
+                standard: aRates.residential || 8000,
+                premium: aRates.commercial || 11000,
+                luxury: aRates.commercial || 11000
             };
             const areaTierLabel = {
                 residential: 'RESIDENTIAL(RR)',
@@ -785,7 +892,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Badges
             let designBadge = '';
-            if (h.id.includes('wood')) {
+            if (h.isTeamUploaded) {
+                const placeLbl = h.recommendedCity || h.recommendedProvince || 'Team Design';
+                designBadge = `<span style="position: absolute; top: 0.5rem; left: 0.5rem; background: linear-gradient(135deg,#0284c7,#4f46e5); color: white; padding: 0.15rem 0.45rem; border-radius: 4px; font-size: 0.65rem; font-weight: 700; font-family: var(--font-heading);"><i class="fa-solid fa-star"></i> ${placeLbl}</span>`;
+            } else if (h.id.includes('wood')) {
                 designBadge = `<span style="position: absolute; top: 0.5rem; left: 0.5rem; background: #854d0e; color: white; padding: 0.15rem 0.45rem; border-radius: 4px; font-size: 0.65rem; font-weight: 700; font-family: var(--font-heading);"><i class="fa-solid fa-tree"></i> Timber</span>`;
             } else if (h.id.includes('davao_del_sur')) {
                 designBadge = `<span style="position: absolute; top: 0.5rem; left: 0.5rem; background: #0284c7; color: white; padding: 0.15rem 0.45rem; border-radius: 4px; font-size: 0.65rem; font-weight: 700; font-family: var(--font-heading);"><i class="fa-solid fa-location-dot"></i> Davao del Sur</span>`;
@@ -1645,6 +1755,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!house) return;
 
         // Dynamic Labor schedule days (Phase 4 Labor)
+        const rMap2 = house.customRates ? { ...state.rates, ...house.customRates } : state.rates;
         const daysRequired = calculateDuration(house.baseDays, state.crewSize);
 
         if (laborTimeDuration) {
@@ -1652,19 +1763,19 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // labor daily cost calculations
-        const totalLaborCost = state.crewSize * daysRequired * state.rates.labor;
+        const totalLaborCost = state.crewSize * daysRequired * rMap2.labor;
 
         // Compile material list (Phase 4 Materials)
         const mult = house.multipliers;
         const matItems = [
-            { name: 'Portland Cement (Base Structural)', qty: mult.cement, unit: 'Bags', rate: state.rates.cement, cost: mult.cement * state.rates.cement },
-            { name: 'Deformed Steel Bars (Structural rebars)', qty: mult.steel, unit: 'kg', rate: state.rates.steel, cost: mult.steel * state.rates.steel },
-            { name: 'CHB Hollow Concrete Blocks (Walls)', qty: mult.bricks, unit: 'pcs', rate: state.rates.bricks, cost: mult.bricks * state.rates.bricks },
-            { name: 'Coarse Sand & Gravel (Footings foundation)', qty: mult.sand, unit: 'm³', rate: state.rates.sand, cost: mult.sand * state.rates.sand },
-            { name: 'Coco Structural Lumber (Scaffold framing)', qty: mult.lumber, unit: 'bd ft', rate: state.rates.wood, cost: mult.lumber * state.rates.wood },
-            { name: 'Pre-painted GI Roof Panels (Roof envelope)', qty: mult.roof, unit: 'm²', rate: state.rates.roof, cost: mult.roof * state.rates.roof },
-            { name: 'Davies Latex Coatings (Interior/Exterior paint)', qty: mult.paint, unit: 'Liters', rate: state.rates.paint, cost: mult.paint * state.rates.paint },
-            { name: 'Plumbing & Electrical Fixtures (Utilities Pack)', qty: mult.fixtures, unit: 'Sets', rate: state.rates.fixtures, cost: mult.fixtures * state.rates.fixtures }
+            { name: 'Portland Cement (Base Structural)', qty: mult.cement, unit: 'Bags', rate: rMap2.cement, cost: mult.cement * rMap2.cement },
+            { name: 'Deformed Steel Bars (Structural rebars)', qty: mult.steel, unit: 'kg', rate: rMap2.steel, cost: mult.steel * rMap2.steel },
+            { name: 'CHB Hollow Concrete Blocks (Walls)', qty: mult.bricks, unit: 'pcs', rate: rMap2.bricks, cost: mult.bricks * rMap2.bricks },
+            { name: 'Coarse Sand & Gravel (Footings foundation)', qty: mult.sand, unit: 'm³', rate: rMap2.sand, cost: mult.sand * rMap2.sand },
+            { name: 'Coco Structural Lumber (Scaffold framing)', qty: mult.lumber, unit: 'bd ft', rate: rMap2.wood, cost: mult.lumber * rMap2.wood },
+            { name: 'Pre-painted GI Roof Panels (Roof envelope)', qty: mult.roof, unit: 'm²', rate: rMap2.roof, cost: mult.roof * rMap2.roof },
+            { name: 'Davies Latex Coatings (Interior/Exterior paint)', qty: mult.paint, unit: 'Liters', rate: rMap2.paint, cost: mult.paint * rMap2.paint },
+            { name: 'Plumbing & Electrical Fixtures (Utilities Pack)', qty: mult.fixtures, unit: 'Sets', rate: rMap2.fixtures, cost: mult.fixtures * rMap2.fixtures }
         ];
 
         // Add specialty concrete stilt surcharge for elevated house
@@ -1683,23 +1794,28 @@ document.addEventListener('DOMContentLoaded', () => {
         const totalMaterialsCost = matItems.reduce((sum, item) => sum + item.cost, 0);
 
         // ── Land Quality Area-Based Cost ──────────────────────────────
+        const aRates2 = state.areaRates || {};
+        const rRes = aRates2.residential || 8000;
+        const rCom = aRates2.commercial || 11000;
+        const rInd = aRates2.industrial || 6500;
+        const rAgr = aRates2.agricultural || 1500;
         const areaRateMap2 = {
-            residential: 8000,
-            commercial: 11000,
-            industrial: 6500,
-            agricultural: 1500,
-            standard: 8000,
-            premium: 11000,
-            luxury: 11000
+            residential: rRes,
+            commercial: rCom,
+            industrial: rInd,
+            agricultural: rAgr,
+            standard: rRes,
+            premium: rCom,
+            luxury: rCom
         };
         const areaTierLabels2 = {
-            residential: 'Residential(RR) — ₱8,000/m²',
-            commercial: 'Commercial(CR) — ₱11,000/m²',
-            industrial: 'Industrial(I) — ₱6,500/m²',
-            agricultural: 'Agricultural(A) — ₱1,500/m²',
-            standard: 'Residential(RR) — ₱8,000/m²',
-            premium: 'Commercial(CR) — ₱11,000/m²',
-            luxury: 'Commercial(CR) — ₱11,000/m²'
+            residential: `Residential(RR) — ₱${rRes.toLocaleString('en-US')}/m²`,
+            commercial: `Commercial(CR) — ₱${rCom.toLocaleString('en-US')}/m²`,
+            industrial: `Industrial(I) — ₱${rInd.toLocaleString('en-US')}/m²`,
+            agricultural: `Agricultural(A) — ₱${rAgr.toLocaleString('en-US')}/m²`,
+            standard: `Residential(RR) — ₱${rRes.toLocaleString('en-US')}/m²`,
+            premium: `Commercial(CR) — ₱${rCom.toLocaleString('en-US')}/m²`,
+            luxury: `Commercial(CR) — ₱${rCom.toLocaleString('en-US')}/m²`
         };
         const areaTierColors2 = {
             residential: '#0284c7',
@@ -1720,12 +1836,23 @@ document.addEventListener('DOMContentLoaded', () => {
             return totalMaterialsCost + totalLaborCost;
         }
 
-        // Permits & Contingency estimations (always kept even when Area Cost switch is active)
-        const permitsCost = Math.round(calculatedBasePrice() * 0.05);
-        const contingencyCost = Math.round(calculatedBasePrice() * 0.07);
+        // Permits & Contingency estimations (synced from Super Admin Construction Data)
+        const permitsPct = state.permitsRate !== undefined ? state.permitsRate : 5;
+        const contingencyPct = state.contingencyRate !== undefined ? state.contingencyRate : 7;
+        const permitsCost = Math.round(calculatedBasePrice() * (permitsPct / 100));
+        const contingencyCost = Math.round(calculatedBasePrice() * (contingencyPct / 100));
 
         // Final aggregated complete house budget
         const finalCalculatedCost = totalMaterialsCost + totalLaborCost + areaCostVal + permitsCost + contingencyCost;
+        house.lastBudget = {
+            materials: totalMaterialsCost,
+            labor: totalLaborCost,
+            areaCost: areaCostVal,
+            permits: permitsCost,
+            contingency: contingencyCost,
+            total: finalCalculatedCost
+        };
+        house.price = finalCalculatedCost;
 
         // Sync dynamic final price back to display label
         if (step2HousePrice) {
@@ -1795,7 +1922,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const contingencyTr = document.createElement('tr');
             contingencyTr.innerHTML = `
                 <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-600); font-weight: 500;"><i class="fa-solid fa-triangle-exclamation"></i> Emergency Construction Contingency</td>
-                <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-500); font-weight: 600;">7% Buffer</td>
+                <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-500); font-weight: 600;">${contingencyPct}% Buffer</td>
                 <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-900); font-weight: 700;" class="text-right">₱${contingencyCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
             `;
             step2MaterialsBody.appendChild(contingencyTr);
@@ -1831,19 +1958,20 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!house) return;
 
         // Capture dynamic values from estimator
+        const rMapP = house.customRates ? { ...state.rates, ...house.customRates } : state.rates;
         const daysRequired = calculateDuration(house.baseDays, state.crewSize);
-        const totalLaborCost = state.crewSize * daysRequired * state.rates.labor;
+        const totalLaborCost = state.crewSize * daysRequired * rMapP.labor;
         // Re-compile item rows to copy to printed page
         const mult = house.multipliers;
         const matItems = [
-            { name: 'Portland Cement (Base Structural)', qty: mult.cement, unit: 'Bags', rate: state.rates.cement, cost: mult.cement * state.rates.cement },
-            { name: 'Deformed Steel Bars (Structural rebars)', qty: mult.steel, unit: 'kg', rate: state.rates.steel, cost: mult.steel * state.rates.steel },
-            { name: 'CHB Hollow Concrete Blocks (Walls)', qty: mult.bricks, unit: 'pcs', rate: state.rates.bricks, cost: mult.bricks * state.rates.bricks },
-            { name: 'Sand & Gravel (Footings foundation)', qty: mult.sand, unit: 'm³', rate: state.rates.sand, cost: mult.sand * state.rates.sand },
-            { name: 'Coco Structural Lumber (Scaffold framing)', qty: mult.lumber, unit: 'bd ft', rate: state.rates.wood, cost: mult.lumber * state.rates.wood },
-            { name: 'Pre-painted GI Roof Panels', qty: mult.roof, unit: 'm²', rate: state.rates.roof, cost: mult.roof * state.rates.roof },
-            { name: 'Davies Latex Coatings (Wall paints)', qty: mult.paint, unit: 'Liters', rate: state.rates.paint, cost: mult.paint * state.rates.paint },
-            { name: 'Plumbing & Electrical Fixtures Pack', qty: mult.fixtures, unit: 'Sets', rate: state.rates.fixtures, cost: mult.fixtures * state.rates.fixtures }
+            { name: 'Portland Cement (Base Structural)', qty: mult.cement, unit: 'Bags', rate: rMapP.cement, cost: mult.cement * rMapP.cement },
+            { name: 'Deformed Steel Bars (Structural rebars)', qty: mult.steel, unit: 'kg', rate: rMapP.steel, cost: mult.steel * rMapP.steel },
+            { name: 'CHB Hollow Concrete Blocks (Walls)', qty: mult.bricks, unit: 'pcs', rate: rMapP.bricks, cost: mult.bricks * rMapP.bricks },
+            { name: 'Sand & Gravel (Footings foundation)', qty: mult.sand, unit: 'm³', rate: rMapP.sand, cost: mult.sand * rMapP.sand },
+            { name: 'Coco Structural Lumber (Scaffold framing)', qty: mult.lumber, unit: 'bd ft', rate: rMapP.wood, cost: mult.lumber * rMapP.wood },
+            { name: 'Pre-painted GI Roof Panels', qty: mult.roof, unit: 'm²', rate: rMapP.roof, cost: mult.roof * rMapP.roof },
+            { name: 'Davies Latex Coatings (Wall paints)', qty: mult.paint, unit: 'Liters', rate: rMapP.paint, cost: mult.paint * rMapP.paint },
+            { name: 'Plumbing & Electrical Fixtures Pack', qty: mult.fixtures, unit: 'Sets', rate: rMapP.fixtures, cost: mult.fixtures * rMapP.fixtures }
         ];
         if (house.specialty > 0) {
             let label = 'Specialty Concrete Stilt Columns';
@@ -1860,21 +1988,32 @@ document.addEventListener('DOMContentLoaded', () => {
         const totalMaterialsCost = matItems.reduce((sum, item) => sum + item.cost, 0);
         const baseCost = totalMaterialsCost + totalLaborCost;
         const isExcluded = !!state.excludeAreaCost;
-        const permitsCost = Math.round(baseCost * 0.05);
-        const contingencyCost = Math.round(baseCost * 0.07);
+        const permitsPctP = state.permitsRate !== undefined ? state.permitsRate : 5;
+        const contingencyPctP = state.contingencyRate !== undefined ? state.contingencyRate : 7;
+        const permitsCost = Math.round(baseCost * (permitsPctP / 100));
+        const contingencyCost = Math.round(baseCost * (contingencyPctP / 100));
         // Area cost for print report
+        const aRatesP = state.areaRates || {};
         const areaRateMapP = {
-            residential: 8000,
-            commercial: 11000,
-            industrial: 6500,
-            agricultural: 1500,
-            standard: 8000,
-            premium: 11000,
-            luxury: 11000
+            residential: aRatesP.residential || 8000,
+            commercial: aRatesP.commercial || 11000,
+            industrial: aRatesP.industrial || 6500,
+            agricultural: aRatesP.agricultural || 1500,
+            standard: aRatesP.residential || 8000,
+            premium: aRatesP.commercial || 11000,
+            luxury: aRatesP.commercial || 11000
         };
         const rawAreaCostPrint = house.area * (areaRateMapP[house.areaTier || 'residential'] || 8000);
         const areaCostPrint = isExcluded ? 0 : rawAreaCostPrint;
         const finalTotalPriceVal = baseCost + areaCostPrint + permitsCost + contingencyCost;
+        house.lastBudget = {
+            materials: totalMaterialsCost,
+            labor: totalLaborCost,
+            areaCost: areaCostPrint,
+            permits: permitsCost,
+            contingency: contingencyCost,
+            total: finalTotalPriceVal
+        };
 
         // Hydrate Phase 7 Printable summary elements
         const lotLabel = state.lot ? ` (${state.lot})` : '';
@@ -1991,7 +2130,7 @@ document.addEventListener('DOMContentLoaded', () => {
             permitsTr.style.borderBottom = '1px solid var(--slate-100)';
             permitsTr.innerHTML = `
                 <td style="padding: 0.4rem 0;"><strong>Permits &amp; Environmental Clearance</strong></td>
-                <td style="padding: 0.4rem 0;">5% Base Allowance</td>
+                <td style="padding: 0.4rem 0;">${permitsPctP}% Base Allowance</td>
                 <td style="padding: 0.4rem 0; text-align: right;">₱${permitsCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
             `;
             printMaterialsTableBody.appendChild(permitsTr);
@@ -2001,7 +2140,7 @@ document.addEventListener('DOMContentLoaded', () => {
             contingencyTr.style.borderBottom = '1px solid var(--slate-100)';
             contingencyTr.innerHTML = `
                 <td style="padding: 0.4rem 0;"><strong>Contingency Buffer</strong></td>
-                <td style="padding: 0.4rem 0;">7% Emergency Margin</td>
+                <td style="padding: 0.4rem 0;">${contingencyPctP}% Emergency Margin</td>
                 <td style="padding: 0.4rem 0; text-align: right;">₱${contingencyCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
             `;
             printMaterialsTableBody.appendChild(contingencyTr);
