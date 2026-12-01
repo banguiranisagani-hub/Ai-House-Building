@@ -723,8 +723,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const isExcluded = !!state.excludeAreaCost;
             const baseCost = matCost + laborCost;
-            const permits = isExcluded ? 0 : Math.round(baseCost * 0.05);
-            const contingency = isExcluded ? 0 : Math.round(baseCost * 0.07);
+            const permits = Math.round(baseCost * 0.05);
+            const contingency = Math.round(baseCost * 0.07);
 
             // Land Quality Rate Mapping
             const areaRateMap = {
@@ -766,7 +766,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const tier = h.areaTier || 'residential';
             const areaRate = areaRateMap[tier] || 8000;
             const areaCost = isExcluded ? 0 : (h.area * areaRate);
-            const calculatedPrice = isExcluded ? baseCost : (baseCost + permits + contingency + areaCost);
+            const calculatedPrice = baseCost + permits + contingency + areaCost;
 
             // Set dynamic price
             h.price = calculatedPrice;
@@ -938,7 +938,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const area = paAreaInput && !isNaN(parseFloat(paAreaInput.value))
             ? parseFloat(paAreaInput.value)
-            : (house && house.area ? parseFloat(house.area) : 65);
+            : (house && house.area !== undefined && house.area !== null ? parseFloat(house.area) : 65);
 
         const quality = paQualitySelect && paQualitySelect.value
             ? paQualitySelect.value
@@ -1404,50 +1404,47 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // -------------------------------------------------------------
-    // SCOPE SWITCH: TOGGLE LAND QUALITY AREA COST & OVERHEAD
+    // SCOPE SWITCH: TOGGLE LAND QUALITY AREA COST
     // -------------------------------------------------------------
-    function toggleAreaCostExclusion(isChecked) {
-        state.excludeAreaCost = !!isChecked;
-
+    function syncCostScopeSwitchUI() {
+        const isExcluded = !!state.excludeAreaCost;
         const costBar = document.getElementById('costModeSwitchBar');
         const costBadge = document.getElementById('costModeBadge');
         const costSubtext = document.getElementById('costModeSubtext');
         const costToggle = document.getElementById('costModeToggle');
         const paQualityGroup = document.getElementById('paQualityGroup');
 
-        // Step 1 Switch Elements
         const step1Bar = document.getElementById('step1CostModeSwitchBar');
         const step1Badge = document.getElementById('step1CostModeBadge');
         const step1Subtext = document.getElementById('step1CostModeSubtext');
         const step1Toggle = document.getElementById('step1CostModeToggle');
 
-        if (costToggle) costToggle.checked = state.excludeAreaCost;
-        if (step1Toggle) step1Toggle.checked = state.excludeAreaCost;
+        if (costToggle) costToggle.checked = isExcluded;
+        if (step1Toggle) step1Toggle.checked = isExcluded;
 
-        if (state.excludeAreaCost) {
+        if (isExcluded) {
             if (costBar) costBar.classList.add('active-excluded');
             if (step1Bar) step1Bar.classList.add('active-excluded');
 
             if (costBadge) {
-                costBadge.innerText = 'MATERIALS + LABOR ONLY';
+                costBadge.innerText = 'AREA COST EXCLUDED';
                 costBadge.style.background = '#dcfce7';
                 costBadge.style.color = '#15803d';
                 costBadge.style.border = '1px solid #86efac';
             }
             if (step1Badge) {
-                step1Badge.innerText = 'MATERIALS + LABOR ONLY';
+                step1Badge.innerText = 'AREA COST EXCLUDED';
                 step1Badge.style.background = '#dcfce7';
                 step1Badge.style.color = '#15803d';
                 step1Badge.style.border = '1px solid #86efac';
             }
 
             if (costSubtext) {
-                costSubtext.innerText = 'Area-based cost, Land Quality, permits, and contingency are EXCLUDED. Total budget reflects strictly Materials and Dynamic Labor.';
+                costSubtext.innerText = 'Area-based cost & Land Quality are EXCLUDED from the total budget.';
             }
             if (step1Subtext) {
-                step1Subtext.innerText = 'Area cost, permits, and contingency EXCLUDED. Prices show strictly Materials + Labor.';
+                step1Subtext.innerText = 'Area cost & Land Quality EXCLUDED from total house valuation.';
             }
-
             if (paQualityGroup) paQualityGroup.style.display = 'none';
         } else {
             if (costBar) costBar.classList.remove('active-excluded');
@@ -1467,34 +1464,30 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             if (costSubtext) {
-                costSubtext.innerText = 'Includes Land Quality Area Valuation, Government Permits (5%), and Contingency (7%).';
+                costSubtext.innerText = 'Includes Land Quality Area Valuation.';
             }
             if (step1Subtext) {
-                step1Subtext.innerText = 'Includes Land Quality Area Cost + Government Permits (5%) + Contingency (7%).';
+                step1Subtext.innerText = 'Includes Land Quality Area Cost.';
             }
-
             if (paQualityGroup) paQualityGroup.style.display = 'block';
         }
 
         const paSafetyScoreHeaderBox = document.getElementById('paSafetyScoreHeaderBox');
-        if (paSafetyScoreHeaderBox) {
-            paSafetyScoreHeaderBox.style.display = state.excludeAreaCost ? 'none' : 'flex';
-        }
+        if (paSafetyScoreHeaderBox) paSafetyScoreHeaderBox.style.display = isExcluded ? 'none' : 'flex';
 
         const paSafetyProgressBarContainer = document.getElementById('paSafetyProgressBarContainer');
-        if (paSafetyProgressBarContainer) {
-            paSafetyProgressBarContainer.style.display = state.excludeAreaCost ? 'none' : 'block';
-        }
+        if (paSafetyProgressBarContainer) paSafetyProgressBarContainer.style.display = isExcluded ? 'none' : 'block';
 
         const btnExplainSafetyDetails = document.getElementById('btnExplainSafetyDetails');
-        if (btnExplainSafetyDetails) {
-            btnExplainSafetyDetails.style.display = state.excludeAreaCost ? 'none' : 'flex';
-        }
+        if (btnExplainSafetyDetails) btnExplainSafetyDetails.style.display = isExcluded ? 'none' : 'flex';
 
         const step2PhotoSafetyBadge = document.getElementById('step2PhotoSafetyBadge');
-        if (step2PhotoSafetyBadge) {
-            step2PhotoSafetyBadge.style.display = state.excludeAreaCost ? 'none' : 'flex';
-        }
+        if (step2PhotoSafetyBadge) step2PhotoSafetyBadge.style.display = isExcluded ? 'none' : 'flex';
+    }
+
+    function toggleAreaCostExclusion(isChecked) {
+        state.excludeAreaCost = !!isChecked;
+        syncCostScopeSwitchUI();
 
         // Recalculate bill of materials and dynamic total
         calculateHouseProposal();
@@ -1520,86 +1513,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const house = state.houses[state.activeHouse];
         if (!house) return;
 
-        // Synchronize scope switch UI elements
-        const costBar = document.getElementById('costModeSwitchBar');
-        const costBadge = document.getElementById('costModeBadge');
-        const costSubtext = document.getElementById('costModeSubtext');
-        const costToggle = document.getElementById('costModeToggle');
-        const paQualityGroup = document.getElementById('paQualityGroup');
-
-        const step1Bar = document.getElementById('step1CostModeSwitchBar');
-        const step1Badge = document.getElementById('step1CostModeBadge');
-        const step1Subtext = document.getElementById('step1CostModeSubtext');
-        const step1Toggle = document.getElementById('step1CostModeToggle');
-
-        if (costToggle) costToggle.checked = !!state.excludeAreaCost;
-        if (step1Toggle) step1Toggle.checked = !!state.excludeAreaCost;
-
-        if (state.excludeAreaCost) {
-            if (costBar) costBar.classList.add('active-excluded');
-            if (step1Bar) step1Bar.classList.add('active-excluded');
-            if (costBadge) {
-                costBadge.innerText = 'MATERIALS + LABOR ONLY';
-                costBadge.style.background = '#dcfce7';
-                costBadge.style.color = '#15803d';
-                costBadge.style.border = '1px solid #86efac';
-            }
-            if (step1Badge) {
-                step1Badge.innerText = 'MATERIALS + LABOR ONLY';
-                step1Badge.style.background = '#dcfce7';
-                step1Badge.style.color = '#15803d';
-                step1Badge.style.border = '1px solid #86efac';
-            }
-            if (costSubtext) {
-                costSubtext.innerText = 'Area-based cost, Land Quality, permits, and contingency are EXCLUDED. Total budget reflects strictly Materials and Dynamic Labor.';
-            }
-            if (step1Subtext) {
-                step1Subtext.innerText = 'Area cost, permits, and contingency EXCLUDED. Prices show strictly Materials + Labor.';
-            }
-            if (paQualityGroup) paQualityGroup.style.display = 'none';
-        } else {
-            if (costBar) costBar.classList.remove('active-excluded');
-            if (step1Bar) step1Bar.classList.remove('active-excluded');
-            if (costBadge) {
-                costBadge.innerText = 'FULL VALUATION';
-                costBadge.style.background = '#e0f2fe';
-                costBadge.style.color = '#0284c7';
-                costBadge.style.border = '1px solid #bae6fd';
-            }
-            if (step1Badge) {
-                step1Badge.innerText = 'FULL VALUATION';
-                step1Badge.style.background = '#e0f2fe';
-                step1Badge.style.color = '#0284c7';
-                step1Badge.style.border = '1px solid #bae6fd';
-            }
-            if (costSubtext) {
-                costSubtext.innerText = 'Includes Land Quality Area Valuation, Government Permits (5%), and Contingency (7%).';
-            }
-            if (step1Subtext) {
-                step1Subtext.innerText = 'Includes Land Quality Area Cost + Government Permits (5%) + Contingency (7%).';
-            }
-            if (paQualityGroup) paQualityGroup.style.display = 'block';
-        }
-
-        const paSafetyScoreHeaderBox = document.getElementById('paSafetyScoreHeaderBox');
-        if (paSafetyScoreHeaderBox) {
-            paSafetyScoreHeaderBox.style.display = state.excludeAreaCost ? 'none' : 'flex';
-        }
-
-        const paSafetyProgressBarContainer = document.getElementById('paSafetyProgressBarContainer');
-        if (paSafetyProgressBarContainer) {
-            paSafetyProgressBarContainer.style.display = state.excludeAreaCost ? 'none' : 'block';
-        }
-
-        const btnExplainSafetyDetails = document.getElementById('btnExplainSafetyDetails');
-        if (btnExplainSafetyDetails) {
-            btnExplainSafetyDetails.style.display = state.excludeAreaCost ? 'none' : 'flex';
-        }
-
-        const step2PhotoSafetyBadge = document.getElementById('step2PhotoSafetyBadge');
-        if (step2PhotoSafetyBadge) {
-            step2PhotoSafetyBadge.style.display = state.excludeAreaCost ? 'none' : 'flex';
-        }
+        syncCostScopeSwitchUI();
 
         // Setup Location and visual displays
         const lotSuffix = state.lot ? ` (${state.lot})` : '';
@@ -1806,9 +1720,9 @@ document.addEventListener('DOMContentLoaded', () => {
             return totalMaterialsCost + totalLaborCost;
         }
 
-        // Permits & Contingency estimations (zeroed out if switch is active)
-        const permitsCost = isExcluded ? 0 : Math.round(calculatedBasePrice() * 0.05);
-        const contingencyCost = isExcluded ? 0 : Math.round(calculatedBasePrice() * 0.07);
+        // Permits & Contingency estimations (always kept even when Area Cost switch is active)
+        const permitsCost = Math.round(calculatedBasePrice() * 0.05);
+        const contingencyCost = Math.round(calculatedBasePrice() * 0.07);
 
         // Final aggregated complete house budget
         const finalCalculatedCost = totalMaterialsCost + totalLaborCost + areaCostVal + permitsCost + contingencyCost;
@@ -1869,39 +1783,21 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             step2MaterialsBody.appendChild(areaTr);
 
-            // Permits & Contingency row
+            // Permits & Contingency rows (always preserved regardless of Area Cost switch)
             const permitsTr = document.createElement('tr');
-            if (isExcluded) {
-                permitsTr.style.background = '#f8fafc';
-                permitsTr.innerHTML = `
-                    <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: #64748b; font-weight: 500;"><i class="fa-solid fa-file-contract"></i> Government Permits &amp; Insurance</td>
-                    <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: #94a3b8; font-weight: 600;">Standard Capstone Margin <span style="font-size: 0.65rem; background: #fee2e2; color: #dc2626; padding: 0.1rem 0.35rem; border-radius: 4px; font-weight: 700;">Excluded (₱0.00)</span></td>
-                    <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: #64748b; font-weight: 700;" class="text-right">₱0.00</td>
-                `;
-            } else {
-                permitsTr.innerHTML = `
-                    <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-600); font-weight: 500;"><i class="fa-solid fa-file-contract"></i> Government Permits &amp; Insurance</td>
-                    <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-500); font-weight: 600;">Standard Capstone Margin</td>
-                    <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-900); font-weight: 700;" class="text-right">₱${permitsCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
-                `;
-            }
+            permitsTr.innerHTML = `
+                <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-600); font-weight: 500;"><i class="fa-solid fa-file-contract"></i> Government Permits &amp; Insurance</td>
+                <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-500); font-weight: 600;">Standard Capstone Margin</td>
+                <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-900); font-weight: 700;" class="text-right">₱${permitsCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+            `;
             step2MaterialsBody.appendChild(permitsTr);
 
             const contingencyTr = document.createElement('tr');
-            if (isExcluded) {
-                contingencyTr.style.background = '#f8fafc';
-                contingencyTr.innerHTML = `
-                    <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: #64748b; font-weight: 500;"><i class="fa-solid fa-triangle-exclamation"></i> Emergency Construction Contingency</td>
-                    <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: #94a3b8; font-weight: 600;">7% Buffer <span style="font-size: 0.65rem; background: #fee2e2; color: #dc2626; padding: 0.1rem 0.35rem; border-radius: 4px; font-weight: 700;">Excluded (₱0.00)</span></td>
-                    <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: #64748b; font-weight: 700;" class="text-right">₱0.00</td>
-                `;
-            } else {
-                contingencyTr.innerHTML = `
-                    <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-600); font-weight: 500;"><i class="fa-solid fa-triangle-exclamation"></i> Emergency Construction Contingency</td>
-                    <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-500); font-weight: 600;">7% Buffer</td>
-                    <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-900); font-weight: 700;" class="text-right">₱${contingencyCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
-                `;
-            }
+            contingencyTr.innerHTML = `
+                <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-600); font-weight: 500;"><i class="fa-solid fa-triangle-exclamation"></i> Emergency Construction Contingency</td>
+                <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-500); font-weight: 600;">7% Buffer</td>
+                <td style="font-size: 0.8rem; padding: 0.45rem 0.75rem; color: var(--slate-900); font-weight: 700;" class="text-right">₱${contingencyCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+            `;
             step2MaterialsBody.appendChild(contingencyTr);
 
             // ── Grand Total row ───────────────────────────────────────
@@ -1911,7 +1807,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 totalTr.style.borderTop = '2px solid #10b981';
                 totalTr.innerHTML = `
                     <td style="font-size: 0.85rem; padding: 0.6rem 0.75rem; color: #065f46; font-weight: 800;"><i class="fa-solid fa-check-circle" style="color: #10b981;"></i> TOTAL ESTIMATED BUDGET</td>
-                    <td style="font-size: 0.75rem; padding: 0.6rem 0.75rem; color: #047857; font-weight: 700;">Material / Labor Items Only (Area Cost, Permits &amp; Contingency Excluded)</td>
+                    <td style="font-size: 0.75rem; padding: 0.6rem 0.75rem; color: #047857; font-weight: 700;">Mat. Cost + Labor + Permits &amp; Contingency (Area Cost Excluded)</td>
                     <td style="font-size: 0.95rem; padding: 0.6rem 0.75rem; color: #047857; font-weight: 900;" class="text-right">₱${finalCalculatedCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
                 `;
             } else {
@@ -1964,8 +1860,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const totalMaterialsCost = matItems.reduce((sum, item) => sum + item.cost, 0);
         const baseCost = totalMaterialsCost + totalLaborCost;
         const isExcluded = !!state.excludeAreaCost;
-        const permitsCost = isExcluded ? 0 : Math.round(baseCost * 0.05);
-        const contingencyCost = isExcluded ? 0 : Math.round(baseCost * 0.07);
+        const permitsCost = Math.round(baseCost * 0.05);
+        const contingencyCost = Math.round(baseCost * 0.07);
         // Area cost for print report
         const areaRateMapP = {
             residential: 8000,
@@ -1978,7 +1874,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         const rawAreaCostPrint = house.area * (areaRateMapP[house.areaTier || 'residential'] || 8000);
         const areaCostPrint = isExcluded ? 0 : rawAreaCostPrint;
-        const finalTotalPriceVal = isExcluded ? baseCost : (baseCost + areaCostPrint + permitsCost + contingencyCost);
+        const finalTotalPriceVal = baseCost + areaCostPrint + permitsCost + contingencyCost;
 
         // Hydrate Phase 7 Printable summary elements
         const lotLabel = state.lot ? ` (${state.lot})` : '';
@@ -2094,9 +1990,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const permitsTr = document.createElement('tr');
             permitsTr.style.borderBottom = '1px solid var(--slate-100)';
             permitsTr.innerHTML = `
-                <td style="padding: 0.4rem 0; ${isExcluded ? 'color: #64748b;' : ''}"><strong>Permits &amp; Environmental Clearance</strong></td>
-                <td style="padding: 0.4rem 0; ${isExcluded ? 'color: #94a3b8;' : ''}">${isExcluded ? 'Excluded by Switch' : '5% Base Allowance'}</td>
-                <td style="padding: 0.4rem 0; text-align: right; ${isExcluded ? 'color: #64748b;' : ''}">₱${permitsCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+                <td style="padding: 0.4rem 0;"><strong>Permits &amp; Environmental Clearance</strong></td>
+                <td style="padding: 0.4rem 0;">5% Base Allowance</td>
+                <td style="padding: 0.4rem 0; text-align: right;">₱${permitsCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
             `;
             printMaterialsTableBody.appendChild(permitsTr);
 
@@ -2104,9 +2000,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const contingencyTr = document.createElement('tr');
             contingencyTr.style.borderBottom = '1px solid var(--slate-100)';
             contingencyTr.innerHTML = `
-                <td style="padding: 0.4rem 0; ${isExcluded ? 'color: #64748b;' : ''}"><strong>Contingency Buffer</strong></td>
-                <td style="padding: 0.4rem 0; ${isExcluded ? 'color: #94a3b8;' : ''}">${isExcluded ? 'Excluded by Switch' : '7% Emergency Margin'}</td>
-                <td style="padding: 0.4rem 0; text-align: right; ${isExcluded ? 'color: #64748b;' : ''}">₱${contingencyCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+                <td style="padding: 0.4rem 0;"><strong>Contingency Buffer</strong></td>
+                <td style="padding: 0.4rem 0;">7% Emergency Margin</td>
+                <td style="padding: 0.4rem 0; text-align: right;">₱${contingencyCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
             `;
             printMaterialsTableBody.appendChild(contingencyTr);
 
@@ -2115,7 +2011,7 @@ document.addEventListener('DOMContentLoaded', () => {
             totalTr.style.borderTop = '2.5px double var(--sky-500)';
             totalTr.innerHTML = `
                 <td style="padding: 0.6rem 0; font-size: 0.8rem;"><strong>TOTAL PLAN ESTIMATE</strong></td>
-                <td style="padding: 0.6rem 0; font-size: 0.8rem;"><strong>${isExcluded ? 'Materials &amp; Labor Only (Area Cost Excluded)' : 'Complete House'}</strong></td>
+                <td style="padding: 0.6rem 0; font-size: 0.8rem;"><strong>${isExcluded ? 'Mat., Labor, Permits &amp; Contingency (Area Cost Excluded)' : 'Complete House'}</strong></td>
                 <td style="padding: 0.6rem 0; font-size: 0.85rem; text-align: right; color: var(--sky-700);"><strong>₱${finalTotalPriceVal.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong></td>
             `;
             printMaterialsTableBody.appendChild(totalTr);
@@ -3445,9 +3341,9 @@ async function handlePhotoUpload(file) {
         // Check manual input hint first
         const hintInput = document.getElementById('photoAreaHint');
         let manualArea = null;
-        if (hintInput && hintInput.value.trim()) {
+        if (hintInput && hintInput.value.trim() !== '') {
             const manualVal = parseFloat(hintInput.value.trim());
-            if (manualVal >= 20 && manualVal <= 800) {
+            if (!isNaN(manualVal) && manualVal >= 0 && manualVal <= 800) {
                 manualArea = manualVal;
             }
         }
@@ -3475,8 +3371,8 @@ async function handlePhotoUpload(file) {
             const features = parseArchitecturalBlueprintFeatures(rawText, file.name, img);
             const isBlueprint = features ? features.isBlueprint : false;
 
-            let finalArea = manualArea || (features ? features.area : null);
-            let detectionSource = manualArea ? 'manual user specification' : (features ? features.detectionSource : '');
+            let finalArea = (manualArea !== null && manualArea !== undefined) ? manualArea : (features ? features.area : null);
+            let detectionSource = (manualArea !== null && manualArea !== undefined) ? 'manual user specification' : (features ? features.detectionSource : '');
 
             // Detect floor levels: features text -> canvas visual window tiers
             let detectedFloors = features && features.floors ? features.floors : null;
@@ -3488,7 +3384,7 @@ async function handlePhotoUpload(file) {
             }
 
             // Fallback area calculation if none detected
-            if (!finalArea) {
+            if (finalArea === null || finalArea === undefined) {
                 const ratio = w / Math.max(h, 1);
                 if (isBlueprint) {
                     finalArea = Math.round(45 + (ratio * 15));
@@ -3537,7 +3433,7 @@ async function handlePhotoUpload(file) {
  * Sets dynamic house model in state and configures Step 2 for 100% technical alignment.
  */
 function analyzePhotoAndSetHouse(file, dataUrl, imgW, imgH, statedArea = null, detectionSource = '', detectedFloors = 1, floorsReason = '', isBlueprint = false, detectedBeds = null, detectedBaths = null) {
-    let estArea = statedArea || 60;
+    let estArea = (statedArea !== null && statedArea !== undefined) ? statedArea : 60;
     const floors = parseInt(detectedFloors) || 1;
 
     let qualityVal = 'residential';
@@ -3572,7 +3468,8 @@ function createCustomPhotoHouse(dataUrl, area, floors, quality, roofType, isBlue
     if (!s) return;
 
     floors = parseInt(floors) || 1;
-    area = parseFloat(area) || 80;
+    const parsedArea = parseFloat(area);
+    area = (!isNaN(parsedArea) && parsedArea >= 0) ? parsedArea : 80;
     quality = quality || 'residential';
     roofType = roofType || 'gable';
 
@@ -3609,10 +3506,10 @@ function createCustomPhotoHouse(dataUrl, area, floors, quality, roofType, isBlue
         lumber: Math.round(750 * scale),
         roof: Math.round(area * 1.15),
         paint: Math.round(80 * scale),
-        fixtures: bedrooms + baths + 2
+        fixtures: area === 0 ? 0 : (bedrooms + baths + 2)
     };
 
-    const baseDays = Math.round(55 + (area * 0.45) * floors);
+    const baseDays = area === 0 ? 0 : Math.round(55 + (area * 0.45) * floors);
 
     const existingHouse = s.houses['custom_photo'];
     const existingImg = existingHouse ? existingHouse.img : '';
@@ -3648,7 +3545,7 @@ function createCustomPhotoHouse(dataUrl, area, floors, quality, roofType, isBlue
         adaptations: advisories,
         baseDays: baseDays,
         multipliers: mult,
-        specialty: floors > 1 ? 40000 : 0
+        specialty: area === 0 ? 0 : (floors > 1 ? 40000 : 0)
     };
 
     s.activeHouse = 'custom_photo';
@@ -3673,17 +3570,27 @@ function createCustomPhotoHouse(dataUrl, area, floors, quality, roofType, isBlue
 
 /** Parameter change helpers from Step 2 */
 function updatePhotoArea(val) {
-    const area = parseFloat(val) || 80;
+    const parsed = parseFloat(val);
+    const area = (!isNaN(parsed) && parsed >= 0) ? Math.min(parsed, 300) : 0;
     const sArea = document.getElementById('paAreaSlider');
     const iArea = document.getElementById('paAreaInput');
     if (sArea) sArea.value = area;
-    if (iArea) iArea.value = area;
+    if (iArea && (document.activeElement !== iArea || (!isNaN(parsed) && parsed > 300) || (!isNaN(parsed) && parsed < 0))) {
+        iArea.value = area;
+    }
 
     const s = window.systemState;
     if (s && s.houses && s.houses['custom_photo']) {
         s.activeHouse = 'custom_photo';
         const cur = s.houses['custom_photo'];
         createCustomPhotoHouse(cur.img, area, cur.floors, cur.areaTier, cur.roofType, cur.isBlueprintUploaded, cur.beds, cur.baths);
+        if (iArea && val !== '' && parsed === 0) iArea.value = 0;
+        const adoptedVal = document.getElementById('aiAdoptedAreaVal');
+        if (adoptedVal) {
+            const bedLabel = cur.beds === 0 ? 'Studio (0 Bed)' : `${cur.beds} ${cur.beds > 1 ? 'Beds' : 'Bed'}`;
+            const bathLabel = cur.baths === 0 ? '0 Bath' : `${cur.baths} ${cur.baths > 1 ? 'Baths' : 'Bath'}`;
+            adoptedVal.innerText = `${Math.round(area)} m² (${cur.floors} ${cur.floors > 1 ? 'Storeys' : 'Storey'}) • ${bedLabel}, ${bathLabel}`;
+        }
         if (window.updateStep2Estimate) window.updateStep2Estimate();
     } else {
         evaluatePhotoSafetyForLocation();
