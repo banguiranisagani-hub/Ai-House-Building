@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
         bathrooms: 1,
         quality: 'residential', // 'residential', 'commercial', 'industrial', 'agricultural'
         roofType: 'gable', // 'gable', 'flat', 'hip'
-        
+
         // Sandbox Materials unit prices in Philippine Pesos (₱) - Defaults
         rates: {
             cement: 280.00,    // per bag PHP
@@ -38,19 +38,19 @@ document.addEventListener('DOMContentLoaded', () => {
         // Labor configurations (Philippines)
         laborRate: 650,      // daily rate per worker PHP (carpenter/mason average)
         crewSize: 8,         // workers in crew
-        
+
         // Specific Worker Type Counts (with avg mid-range daily rates)
         workerTypes: {
-            foreman:     { count: 1, rate: 1000 },  // ₱800-₱1,200 → avg ₱1,000
-            mason:       { count: 2, rate: 750  },  // ₱600-₱900  → avg ₱750
-            carpenter:   { count: 2, rate: 750  },  // ₱600-₱900  → avg ₱750
-            steelman:    { count: 2, rate: 725  },  // ₱600-₱850  → avg ₱725
-            laborer:     { count: 3, rate: 550  },  // ₱450-₱650  → avg ₱550
-            electrician: { count: 1, rate: 850  },  // ₱700-₱1,000 → avg ₱850
-            plumber:     { count: 1, rate: 775  },  // ₱650-₱900  → avg ₱775
-            painter:     { count: 1, rate: 625  },  // ₱500-₱750  → avg ₱625
+            foreman: { count: 1, rate: 1000 },  // ₱800-₱1,200 → avg ₱1,000
+            mason: { count: 2, rate: 750 },  // ₱600-₱900  → avg ₱750
+            carpenter: { count: 2, rate: 750 },  // ₱600-₱900  → avg ₱750
+            steelman: { count: 2, rate: 725 },  // ₱600-₱850  → avg ₱725
+            laborer: { count: 3, rate: 550 },  // ₱450-₱650  → avg ₱550
+            electrician: { count: 1, rate: 850 },  // ₱700-₱1,000 → avg ₱850
+            plumber: { count: 1, rate: 775 },  // ₱650-₱900  → avg ₱775
+            painter: { count: 1, rate: 625 },  // ₱500-₱750  → avg ₱625
         },
-        
+
         // Simulation Progress
         progress: 100,         // 0% to 100%
 
@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
         rooms: null,
         lastLayoutKey: '',
         userManagedRooms: false, // becomes true when user manually adds/deletes rooms
-        
+
         deletedMaterials: [],
         customQuantities: {},
 
@@ -76,17 +76,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const areaSuffix = document.getElementById('areaSuffix');
     const btnSqm = document.getElementById('btnSqm');
     const btnSqft = document.getElementById('btnSqft'); // null in metric-only mode
-    
+
     const floorBtns = document.querySelectorAll('.floor-btn');
-    
+
     const bedroomInput = document.getElementById('bedroomInput');
     const minusBed = document.getElementById('minusBed');
     const plusBed = document.getElementById('plusBed');
-    
+
     const bathroomInput = document.getElementById('bathroomInput');
     const minusBath = document.getElementById('minusBath');
     const plusBath = document.getElementById('plusBath');
-    
+
     const qualityRadios = document.querySelectorAll('input[name="quality"]');
     const qualityOptions = document.querySelectorAll('.quality-option');
     const roofSelect = document.getElementById('roofSelect');
@@ -150,7 +150,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnCloseExportModal = document.getElementById('btnCloseExportModal');
     const btnPrintActual = document.getElementById('btnPrintActual');
     const printDateString = document.getElementById('printDateString');
-    
+
     // Modal Table & Info targets
     const pArea = document.getElementById('pArea');
     const pFloors = document.getElementById('pFloors');
@@ -196,16 +196,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const idx = parseInt(this.getAttribute('data-idx'));
         if (isNaN(idx)) return;
         activeDragRoomIdx = idx;
-        
+
         const coords = getSVGCoords(e);
         const room = state.rooms[idx];
         if (!room) return;
-        
+
         dragStartX = coords.x;
         dragStartY = coords.y;
         roomStartX = room.x;
         roomStartY = room.y;
-        
+
         this.setAttribute('style', 'cursor: grabbing; transition: none; touch-action: none;');
     }
 
@@ -213,29 +213,29 @@ document.addEventListener('DOMContentLoaded', () => {
     function dragMove(e) {
         if (activeDragRoomIdx === null) return;
         if (e.cancelable) e.preventDefault();
-        
+
         const coords = getSVGCoords(e);
         const dx = coords.x - dragStartX;
         const dy = coords.y - dragStartY;
-        
+
         const room = state.rooms[activeDragRoomIdx];
         let newX = roomStartX + dx;
         let newY = roomStartY + dy;
-        
+
         // Boundaries clamping inside the entire 600x400 canvas
         const minX = 0;
         const maxX = 600 - room.w;
         const minY = 0;
         const maxY = 400 - room.h;
-        
+
         if (newX < minX) newX = minX;
         if (newX > maxX) newX = maxX;
         if (newY < minY) newY = minY;
         if (newY > maxY) newY = maxY;
-        
+
         room.x = newX;
         room.y = newY;
-        
+
         // Re-render SVG elements positions in DOM directly (smooth dragging!)
         const roomGroup = blueprintSvg.querySelector(`.draggable-room-group[data-idx="${activeDragRoomIdx}"]`);
         if (roomGroup) {
@@ -311,7 +311,7 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.addEventListener('click', () => {
                 tabBtns.forEach(b => b.classList.remove('active'));
                 tabPanes.forEach(p => p.classList.remove('active'));
-                
+
                 btn.classList.add('active');
                 const targetPane = document.getElementById(btn.dataset.tab);
                 if (targetPane) targetPane.classList.add('active');
@@ -330,7 +330,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Setup event listeners
         bindEvents();
-        
+
         // Initial Calculation
         calculateEverything();
     }
@@ -503,7 +503,7 @@ document.addEventListener('DOMContentLoaded', () => {
         function updateWorkerTypesUI() {
             let totalDailyCost = 0;
             let totalCount = 0;
-            const workerIds = ['foreman','mason','carpenter','steelman','laborer','electrician','plumber','painter'];
+            const workerIds = ['foreman', 'mason', 'carpenter', 'steelman', 'laborer', 'electrician', 'plumber', 'painter'];
             workerIds.forEach(wId => {
                 const capId = wId.charAt(0).toUpperCase() + wId.slice(1);
                 const inputEl = document.getElementById('worker' + capId);
@@ -523,7 +523,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const combinedDailyEl = document.getElementById('combinedDailyLaborCost');
             const combinedCountEl = document.getElementById('combinedWorkerCount');
             const totalBadgeEl = document.getElementById('totalWorkersBadge');
-            if (combinedDailyEl) combinedDailyEl.innerText = `₱${totalDailyCost.toLocaleString('en-US', {minimumFractionDigits:2})} / day`;
+            if (combinedDailyEl) combinedDailyEl.innerText = `₱${totalDailyCost.toLocaleString('en-US', { minimumFractionDigits: 2 })} / day`;
             if (combinedCountEl) combinedCountEl.innerText = `${totalCount} Worker${totalCount !== 1 ? 's' : ''}`;
             if (totalBadgeEl) totalBadgeEl.innerText = `Total: ${totalCount} Worker${totalCount !== 1 ? 's' : ''}`;
             // Also sync crewSize state to totalCount so duration reflects worker count
@@ -756,7 +756,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (btnSqm) btnSqm.classList.add('active');
             if (btnSqft) btnSqft.classList.remove('active');
             if (areaSuffix) areaSuffix.innerText = 'm²';
-            
+
             // convert state.area from sqft to sqm
             state.area = Math.round(state.area / 10.764);
             if (state.area < 20) state.area = 20;
@@ -765,7 +765,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (btnSqft) btnSqft.classList.add('active');
             if (btnSqm) btnSqm.classList.remove('active');
             if (areaSuffix) areaSuffix.innerText = 'sq ft';
-            
+
             // convert state.area from sqm to sqft
             state.area = Math.round(state.area * 10.764);
             if (state.area < 200) state.area = 200;
@@ -806,7 +806,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderBuilderRoomList() {
         const listBody = document.getElementById('builderRoomsList');
         if (!listBody) return;
-        
+
         listBody.innerHTML = '';
         if (!state.rooms || state.rooms.length === 0) {
             listBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--slate-500); padding: 1.5rem;">No rooms added. Add some above!</td></tr>';
@@ -923,7 +923,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let areaInSqm = targetAreaInSqm;
         if (state.rooms && state.rooms.length > 0) {
             areaInSqm = state.rooms.reduce((sum, r) => sum + (r.wMeters * r.hMeters), 0);
-            
+
             // Sync bedroom and bathroom counts from the rooms list
             state.bedrooms = state.rooms.filter(r => r.type === 'bed').length;
             state.bathrooms = state.rooms.filter(r => r.type === 'bath').length;
@@ -947,7 +947,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const steelQty = 0;
         const bricksQty = 0;
         const sandQty = 0;
-        
+
         let roofQty = 0;
         const paintQty = 0;
         const tilesQty = 0;
@@ -1077,7 +1077,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const totalManDays = areaInSqm * 4.2 * floorsMultiplier * qFactor;
         const rawDays = Math.ceil(totalManDays / BASELINE_CREW);
         calculations.durationWeeks = Math.max(1, Math.ceil(rawDays / 5));
-        calculations.durationDays  = calculations.durationWeeks * 5;
+        calculations.durationDays = calculations.durationWeeks * 5;
 
         // Calculate area-based cost per sqm based on Land Quality
         // Uses targetAreaInSqm (slider/input value) so cost scales when user changes area
@@ -1095,30 +1095,30 @@ document.addEventListener('DOMContentLoaded', () => {
         // Formula: Combined Daily Labor Cost × Duration Days
         // -------------------------------------------------------
         const workerDefs = [
-            { countId: 'workerForeman',     rateId: 'rateForeman',     fallbackRate: 1000 },
-            { countId: 'workerMason',       rateId: 'rateMason',       fallbackRate: 750  },
-            { countId: 'workerCarpenter',   rateId: 'rateCarpenter',   fallbackRate: 750  },
-            { countId: 'workerSteelman',    rateId: 'rateSteelman',    fallbackRate: 725  },
-            { countId: 'workerLaborer',     rateId: 'rateLaborer',     fallbackRate: 550  },
-            { countId: 'workerElectrician', rateId: 'rateElectrician', fallbackRate: 850  },
-            { countId: 'workerPlumber',     rateId: 'ratePlumber',     fallbackRate: 775  },
-            { countId: 'workerPainter',     rateId: 'ratePainter',     fallbackRate: 625  },
+            { countId: 'workerForeman', rateId: 'rateForeman', fallbackRate: 1000 },
+            { countId: 'workerMason', rateId: 'rateMason', fallbackRate: 750 },
+            { countId: 'workerCarpenter', rateId: 'rateCarpenter', fallbackRate: 750 },
+            { countId: 'workerSteelman', rateId: 'rateSteelman', fallbackRate: 725 },
+            { countId: 'workerLaborer', rateId: 'rateLaborer', fallbackRate: 550 },
+            { countId: 'workerElectrician', rateId: 'rateElectrician', fallbackRate: 850 },
+            { countId: 'workerPlumber', rateId: 'ratePlumber', fallbackRate: 775 },
+            { countId: 'workerPainter', rateId: 'ratePainter', fallbackRate: 625 },
         ];
 
         let liveDailyCost = 0;
         let liveWorkerCount = 0;
         workerDefs.forEach(def => {
             const countEl = document.getElementById(def.countId);
-            const rateEl  = document.getElementById(def.rateId);
+            const rateEl = document.getElementById(def.rateId);
             const count = countEl ? (parseInt(countEl.value) || 0) : 0;
-            const rate  = rateEl  ? (parseInt(rateEl.value)  || def.fallbackRate) : def.fallbackRate;
-            liveDailyCost   += count * rate;
+            const rate = rateEl ? (parseInt(rateEl.value) || def.fallbackRate) : def.fallbackRate;
+            liveDailyCost += count * rate;
             liveWorkerCount += count;
             // Keep state in sync
             const key = def.countId.replace('worker', '').toLowerCase();
             if (state.workerTypes[key]) {
                 state.workerTypes[key].count = count;
-                state.workerTypes[key].rate  = rate;
+                state.workerTypes[key].rate = rate;
             }
         });
 
@@ -1126,13 +1126,13 @@ document.addEventListener('DOMContentLoaded', () => {
         calculations.laborCost = liveDailyCost * calculations.durationDays;
 
         // Store live daily cost for display in combined daily label
-        calculations.liveDailyCost   = liveDailyCost;
+        calculations.liveDailyCost = liveDailyCost;
         calculations.liveWorkerCount = liveWorkerCount;
 
         // -------------------------------------------------------
         // TOTAL: Area Cost + Worker Cost/day × Days + Material Cost
         // -------------------------------------------------------
-        calculations.totalCost  = areaCost + calculations.laborCost + calculations.materialCost;
+        calculations.totalCost = areaCost + calculations.laborCost + calculations.materialCost;
         calculations.fullBudget = calculations.totalCost;
 
         // Render updates
@@ -1153,7 +1153,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const finishDateString = completionDate.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 
         summaryCost.innerText = `₱${calculations.totalCost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-        
+
         let currentPlannedArea = areaInSqm;
         if (state.unit === 'sqft') {
             currentPlannedArea = areaInSqm * 10.764;
@@ -1161,19 +1161,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const costPerUnit = calculations.totalCost / Math.max(1, currentPlannedArea);
         summaryCostPerSqm.innerText = `₱${costPerUnit.toFixed(2)} / ${state.unit === 'sqm' ? 'm²' : 'sq ft'}`;
-        
+
         summaryTime.innerText = `${calculations.durationWeeks} Weeks`;
         summaryDays.innerText = `${calculations.durationDays} working days (Est. Finish: ${finishDateString})`;
-        
+
         let qText = 'Residential(RR) — ₱8,000/m²';
         if (state.quality === 'commercial' || state.quality === 'premium') qText = 'Commercial(CR) — ₱11,000/m²';
         else if (state.quality === 'industrial') qText = 'Industrial(I) — ₱6,500/m²';
         else if (state.quality === 'agricultural') qText = 'Agricultural(A) — ₱1,500/m²';
         else if (state.quality === 'luxury') qText = 'Commercial(CR) — ₱11,000/m²';
         summaryQuality.innerText = qText;
-        
+
         summaryFloors.innerText = `${state.floors} Floor${state.floors > 1 ? 's' : ''}`;
-        
+
         // Top materials summaries in PHP
         matTotalVal.innerText = `₱${calculations.materialCost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         laborTotalVal.innerText = `₱${calculations.laborCost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1182,13 +1182,13 @@ document.addEventListener('DOMContentLoaded', () => {
         // Update space allocation indicator
         const targetArea = state.unit === 'sqm' ? state.area : (state.area / 10.764);
         const allocatedPct = Math.round((areaInSqm / targetArea) * 100);
-        
+
         const plannedAreaVal = document.getElementById('plannedAreaVal');
         if (plannedAreaVal) plannedAreaVal.innerText = `${areaInSqm.toFixed(1)} m²`;
-        
+
         const allocatedPctText = document.getElementById('allocatedPctText');
         if (allocatedPctText) allocatedPctText.innerText = `${allocatedPct}%`;
-        
+
         const allocatedProgressBar = document.getElementById('allocatedProgressBar');
         if (allocatedProgressBar) {
             allocatedProgressBar.style.width = `${Math.min(100, allocatedPct)}%`;
@@ -1210,7 +1210,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderMaterialTable() {
         const query = materialSearch.value.toLowerCase();
         const activeFilter = document.querySelector('.filter-btn.active').dataset.filter;
-        
+
         let html = '';
         calculatedMaterials.forEach(item => {
             const matchesQuery = item.name.toLowerCase().includes(query);
@@ -1280,41 +1280,41 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.addEventListener('click', (e) => {
                 const button = e.target.closest('.plus-qty-btn');
                 const id = button.dataset.id;
-                
+
                 // Get current calculated quantity for this item
                 const item = calculatedMaterials.find(m => m.id === id);
                 if (!item) return;
-                
+
                 // Set custom override in state (increment by a reasonable step based on item type)
                 let step = 1;
                 if (item.unit === 'kg') step = 50;
                 else if (item.unit === 'pcs') step = 100;
                 else if (item.unit === 'bd ft') step = 50;
-                
+
                 const currentQty = state.customQuantities[id] !== undefined ? state.customQuantities[id] : item.qty;
                 state.customQuantities[id] = currentQty + step;
-                
+
                 calculateEverything();
             });
         });
-        
+
         materialTableBody.querySelectorAll('.minus-qty-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 const button = e.target.closest('.minus-qty-btn');
                 const id = button.dataset.id;
-                
+
                 // Get current calculated quantity for this item
                 const item = calculatedMaterials.find(m => m.id === id);
                 if (!item) return;
-                
+
                 let step = 1;
                 if (item.unit === 'kg') step = 50;
                 else if (item.unit === 'pcs') step = 100;
                 else if (item.unit === 'bd ft') step = 50;
-                
+
                 const currentQty = state.customQuantities[id] !== undefined ? state.customQuantities[id] : item.qty;
                 state.customQuantities[id] = Math.max(0, currentQty - step);
-                
+
                 calculateEverything();
             });
         });
@@ -1336,7 +1336,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // -------------------------------------------------------------
     function generateBuildingSuggestions(areaInSqm) {
         suggestionsGrid.innerHTML = '';
-        
+
         const suggestionCatalog = [
             {
                 name: 'Cozy Smart Studio',
@@ -1393,7 +1393,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         activeSuggestions.forEach((s, idx) => {
             const isSelected = (state.bedrooms === s.beds && state.bathrooms === s.baths && state.floors === s.floors && state.quality === s.quality);
-            
+
             const card = document.createElement('div');
             card.className = `suggestion-card ${isSelected ? 'selected' : ''}`;
             card.innerHTML = `
@@ -1429,7 +1429,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Update form elements
         bedroomInput.value = preset.beds;
         bathroomInput.value = preset.baths;
-        
+
         floorBtns.forEach(btn => {
             btn.classList.remove('active');
             if (parseInt(btn.dataset.floors) === preset.floors) {
@@ -1505,7 +1505,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Once user manually manages rooms (userManagedRooms=true), never auto-regenerate
         if (!state.userManagedRooms && (!state.rooms || state.lastLayoutKey !== currentLayoutKey)) {
             state.rooms = [];
-            
+
             if (state.bedrooms === 1 && state.bathrooms === 1) {
                 // Cozy flat layout
                 state.rooms.push({ id: 'r1', name: 'Living / Kitchen', type: 'living', wMeters: 5.0, hMeters: 4.5, x: startX, y: startY });
@@ -1521,19 +1521,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Large/Custom multi-room layouts
                 const bedCount = state.bedrooms;
                 const bathCount = state.bathrooms;
-                
+
                 state.rooms.push({ id: 'r1', name: 'Grand Living & Lounge', type: 'living', wMeters: 5.5, hMeters: 3.5, x: startX, y: startY });
                 state.rooms.push({ id: 'r2', name: 'Kitchen / Diner', type: 'living', wMeters: 5.5, hMeters: 2.0, x: startX, y: startY + 3.5 * pxPerMeter });
-                
+
                 const stackedHMeters = (sqHeight / pxPerMeter) / bedCount;
                 for (let i = 0; i < bedCount; i++) {
-                    state.rooms.push({ 
+                    state.rooms.push({
                         id: `r_b_${i}`,
-                        name: i === 0 ? 'Master Suite' : `Bedroom ${i+1}`, 
-                        type: 'bed', 
-                        wMeters: 3.5, 
+                        name: i === 0 ? 'Master Suite' : `Bedroom ${i + 1}`,
+                        type: 'bed',
+                        wMeters: 3.5,
                         hMeters: stackedHMeters,
-                        x: startX + 5.5 * pxPerMeter, 
+                        x: startX + 5.5 * pxPerMeter,
                         y: startY + (stackedHMeters * i) * pxPerMeter
                     });
                 }
@@ -1541,7 +1541,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 for (let j = 0; j < bathCount; j++) {
                     state.rooms.push({
                         id: `r_ba_${j}`,
-                        name: `Bath ${j+1}`,
+                        name: `Bath ${j + 1}`,
                         type: 'bath',
                         wMeters: 1.5,
                         hMeters: bathStackedHMeters,
@@ -1599,7 +1599,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const textGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
             textGroup.setAttribute('class', 'room-text-group');
-            textGroup.setAttribute('transform', `translate(${r.x + r.w/2}, ${r.y + r.h/2})`);
+            textGroup.setAttribute('transform', `translate(${r.x + r.w / 2}, ${r.y + r.h / 2})`);
             textGroup.setAttribute('pointer-events', 'none');
 
             const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
@@ -1631,7 +1631,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 rotBtn.setAttribute('class', 'room-rotate-icon');
                 rotBtn.setAttribute('transform', `translate(${r.x + r.w - 20}, ${r.y + 4})`);
                 rotBtn.setAttribute('style', 'cursor: pointer;');
-                
+
                 const rotCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
                 rotCircle.setAttribute('cx', '8');
                 rotCircle.setAttribute('cy', '8');
@@ -1640,7 +1640,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 rotCircle.setAttribute('stroke', '#ffffff');
                 rotCircle.setAttribute('stroke-width', '1');
                 rotBtn.appendChild(rotCircle);
-                
+
                 const rotArrow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
                 rotArrow.setAttribute('d', 'M 8,4 A 4,4 0 1,1 4,8');
                 rotArrow.setAttribute('fill', 'none');
@@ -1656,7 +1656,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 rotArrowHead.setAttribute('stroke-width', '1.2');
                 rotArrowHead.setAttribute('stroke-linecap', 'round');
                 rotBtn.appendChild(rotArrowHead);
-                
+
                 // Mousedown/Touchstart to stop event propagation so dragging isn't triggered
                 rotBtn.addEventListener('mousedown', (evt) => {
                     evt.stopPropagation();
@@ -1664,7 +1664,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 rotBtn.addEventListener('touchstart', (evt) => {
                     evt.stopPropagation();
                 }, { passive: true });
-                
+
                 // Click and touchend to rotate
                 const doRotate = (evt) => {
                     if (evt.cancelable) evt.preventDefault();
@@ -1676,7 +1676,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 };
                 rotBtn.addEventListener('click', doRotate);
                 rotBtn.addEventListener('touchend', doRotate);
-                
+
                 group.appendChild(rotBtn);
             }
 
@@ -1750,7 +1750,7 @@ document.addEventListener('DOMContentLoaded', () => {
         phaseTimelineList.innerHTML = '';
 
         const totalWeeks = calculations.durationWeeks;
-        
+
         // Calculate estimated completion date automatically
         const completionDate = new Date();
         completionDate.setDate(completionDate.getDate() + calculations.durationDays);
@@ -1827,7 +1827,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const pCard = document.createElement('div');
             pCard.className = `phase-card ${isActive ? 'active-phase' : ''} ${isCompleted ? 'completed-phase' : ''}`;
-            
+
             let tasksListHtml = '';
             phase.tasks.forEach(t => {
                 tasksListHtml += `
@@ -1906,7 +1906,7 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (state.quality === 'industrial') qLabel = 'INDUSTRIAL(I)';
         else if (state.quality === 'agricultural') qLabel = 'AGRICULTURAL(A)';
         pQuality.innerText = qLabel;
-        
+
         // Measurement System display
         if (pMeasurement) {
             pMeasurement.innerText = state.unit === 'sqm' ? 'Square Meters (m²)' : 'Square Feet (sq ft)';
@@ -2035,7 +2035,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Check sessionStorage — only show once per session
         const hasSeenDisclaimer = sessionStorage.getItem('customBuildDisclaimerSeen');
-        
+
         if (!hasSeenDisclaimer) {
             // Show the modal with animation
             modal.classList.add('active');
