@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Team Design Portal (super_admin2) — AI Progres Houses</title>
+    <script>
+        (function () {
+            document.documentElement.style.display = 'none';
+            var PORTAL = 2;
+            var GATE_KEY = 'AIPROGRES_PORTAL_GATE_' + PORTAL;
+            var ACTIVE_KEY = 'AIPROGRES_PORTAL_ACTIVE_' + PORTAL;
+            var authorized = false;
+
+            try {
+                var params = new URLSearchParams(window.location.search);
+                var urlGate = params.get('gate') || '';
+                var rawGate = localStorage.getItem(GATE_KEY);
+                localStorage.removeItem(GATE_KEY);
+
+                if (rawGate && urlGate) {
+                    var parsed = JSON.parse(rawGate);
+                    if (parsed && parsed.nonce === urlGate && (Date.now() - parsed.ts) <= 20000) {
+                        authorized = true;
+                    }
+                }
+
+                if (!authorized) {
+                    var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+                    if (nav && nav.type === 'reload' && sessionStorage.getItem(ACTIVE_KEY) === '1') {
+                        authorized = true;
+                    }
+                }
+            } catch (err) {
+                authorized = false;
+            }
+
+            if (!authorized) {
+                try { sessionStorage.removeItem(ACTIVE_KEY); } catch (e) {}
+                window.location.replace('../system.html');
+                return;
+            }
+
+            try {
+                sessionStorage.setItem(ACTIVE_KEY, '1');
+                if (window.location.search && window.history && window.history.replaceState) {
+                    window.history.replaceState(null, '', window.location.pathname);
+                }
+            } catch (e) {}
+            document.documentElement.style.display = '';
+
+            window.addEventListener('pageshow', function (ev) {
+                if (ev.persisted && sessionStorage.getItem(ACTIVE_KEY) !== '1') {
+                    document.documentElement.style.display = 'none';
+                    window.location.replace('../system.html');
+                }
+            });
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-app: #f1f5f9;
+            --primary: #0284c7;
+            --primary-dark: #0369a1;
+            --indigo: #4f46e5;
+            --emerald: #059669;
+            --slate-900: #0f172a;
+            --slate-800: #1e293b;
+            --slate-700: #334155;
+            --slate-600: #475569;
+            --slate-500: #64748b;
+            --slate-300: #cbd5e1;
+            --slate-200: #e2e8f0;
+            --slate-100: #f1f5f9;
+            --white: #ffffff;
+            --font-head: 'Outfit', sans-serif;
+            --font-body: 'Plus Jakarta Sans', sans-serif;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: var(--font-body); background: var(--bg-app); color: var(--slate-800); min-height: 100vh; }
+
+        /* AUTH SCREEN */
+        .auth-screen {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            background: linear-gradient(135deg, #0f172a 0%, #0369a1 55%, #020617 100%);
+        }
+        .auth-card {
+            width: 100%;
+            max-width: 490px;
+            background: #ffffff;
+            border-radius: 18px;
+            box-shadow: 0 25px 60px rgba(0,0,0,0.45);
+            overflow: hidden;
+        }
+        .auth-head {
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            color: white;
+            padding: 1.5rem 1.75rem 1.25rem;
+            text-align: center;
+        }
+        .auth-head h1 { margin: 0; font-family: var(--font-head); font-size: 1.35rem; font-weight: 800; }
+        .auth-head p { margin: 0.3rem 0 0; font-size: 0.77rem; color: #94a3b8; }
+
+        .auth-tabs { display: flex; background: #f1f5f9; padding: 0.35rem; margin: 1.25rem 1.75rem 0; border-radius: 10px; gap: 0.35rem; }
+        .auth-tab-btn {
+            flex: 1; border: none; background: transparent; padding: 0.58rem; border-radius: 8px;
+            font-family: var(--font-body); font-size: 0.8rem; font-weight: 700; color: var(--slate-600); cursor: pointer;
+        }
+        .auth-tab-btn.active { background: white; color: var(--primary); box-shadow: 0 2px 6px rgba(15,23,42,0.08); }
+
+        .auth-body { padding: 1.25rem 1.75rem 1.75rem; }
+        .auth-pane { display: none; }
+        .auth-pane.active { display: block; }
+
+        .form-group { margin-bottom: 0.85rem; }
+        .form-group label { display: block; font-size: 0.73rem; font-weight: 700; color: var(--slate-700); margin-bottom: 0.3rem; }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+        .input-ctrl, .select-ctrl {
+            width: 100%; border: 1.5px solid var(--slate-200); border-radius: 8px;
+            padding: 0.55rem 0.78rem; font-family: var(--font-body); font-size: 0.82rem;
+            color: var(--slate-900); background: white; outline: none;
+        }
+        .input-ctrl:focus, .select-ctrl:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(2,132,199,0.1); }
+
+        .btn {
+            border: none; border-radius: 8px; padding: 0.58rem 1rem; font-family: var(--font-body);
+            font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex;
+            align-items: center; justify-content: center; gap: 0.45rem; transition: all 0.15s ease; text-decoration: none;
+        }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-dark); }
+        .btn-success { background: #059669; color: white; }
+        .btn-success:hover { background: #047857; }
+        .btn-outline { background: white; color: var(--slate-700); border: 1px solid var(--slate-300); }
+        .btn-outline:hover { background: var(--slate-100); }
+        .btn-danger { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+        .btn-sm { padding: 0.35rem 0.65rem; font-size: 0.72rem; }
+
+        .alert-box { padding: 0.65rem 0.8rem; border-radius: 8px; font-size: 0.76rem; font-weight: 700; margin-bottom: 0.9rem; display: none; }
+        .alert-err { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+        .alert-ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+
+        /* WORKSPACE SHELL */
+        .workspace-shell { display: none; min-height: 100vh; flex-direction: column; }
+        .workspace-shell.active { display: flex; }
+
+        .top-bar {
+            background: #0f172a; color: white; padding: 0.85rem 1.75rem;
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;
+            position: sticky; top: 0; z-index: 30;
+        }
+        .top-brand { display: flex; align-items: center; gap: 0.75rem; }
+        .top-brand-icon {
+            width: 38px; height: 38px; border-radius: 10px;
+            background: linear-gradient(135deg, #0ea5e9, #4f46e5);
+            display: flex; align-items: center; justify-content: center; font-size: 1.05rem;
+        }
+        .top-user-area { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+
+        .main-wrap { max-width: 1320px; width: 100%; margin: 1.5rem auto 3rem; padding: 0 1.25rem; }
+
+        .card {
+            background: white; border: 1px solid var(--slate-200); border-radius: 14px;
+            box-shadow: 0 2px 12px rgba(15,23,42,0.04); overflow: hidden; margin-bottom: 1.35rem;
+        }
+        .card-head {
+            padding: 1rem 1.35rem; border-bottom: 1px solid var(--slate-100);
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;
+        }
+        .card-head h2, .card-head h3 { margin: 0; font-family: var(--font-head); font-size: 1.02rem; font-weight: 800; color: var(--slate-900); display: flex; align-items: center; gap: 0.5rem; }
+        .card-body { padding: 1.25rem 1.35rem; }
+
+        .upload-box {
+            border: 2px dashed #bae6fd; background: #f0f9ff; border-radius: 12px;
+            padding: 1rem; text-align: center; cursor: pointer; transition: all 0.15s ease;
+        }
+        .upload-box:hover { border-color: #0284c7; background: #e0f2fe; }
+        .preview-img {
+            width: 100%; height: 170px; object-fit: cover; border-radius: 8px;
+            border: 1px solid #cbd5e1; margin-top: 0.6rem; display: none; background: #0f172a;
+        }
+
+        .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.2rem; }
+        .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.85rem; }
+
+        table.cost-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+        table.cost-table th {
+            text-align: left; padding: 0.65rem 0.75rem; background: #f8fafc; color: var(--slate-600);
+            font-size: 0.71rem; text-transform: uppercase; border-bottom: 1.5px solid var(--slate-200);
+        }
+        table.cost-table td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertical-align: middle; }
+
+        .summary-strip {
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            color: white; border-radius: 12px; padding: 1.15rem 1.35rem;
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;
+        }
+        .badge { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.55rem; border-radius: 9999px; font-size: 0.69rem; font-weight: 800; }
+        .badge-sky { background: #e0f2fe; color: #0369a1; }
+        .badge-green { background: #dcfce7; color: #166534; }
+
+        .toast {
+            position: fixed; bottom: 1.5rem; right: 1.5rem; background: #0f172a; color: white;
+            padding: 0.75rem 1.15rem; border-radius: 10px; font-size: 0.8rem; font-weight: 700;
+            display: none; align-items: center; gap: 0.5rem; z-index: 2000; border-left: 4px solid #10b981;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- ========================================================= -->
+    <!-- TEAM LOGIN & PROFESSIONAL REGISTRATION GATE               -->
+    <!-- ========================================================= -->
+    <div id="teamAuthScreen" class="auth-screen">
+        <div class="auth-card">
+            <div class="auth-head">
+                <h1>Team Design Portal (<code>super_admin2</code>)</h1>
+                <p>Authorized team workspace — upload house designs, blueprints, protection &amp; costs to <code>system.html</code></p>
+            </div>
+
+            <div class="auth-tabs">
+                <button type="button" class="auth-tab-btn active" id="tabBtnLogin" onclick="switchAuthTab('login')">
+                    <i class="fa-solid fa-right-to-bracket"></i> Sign In
+                </button>
+                <button type="button" class="auth-tab-btn" id="tabBtnRegister" onclick="switchAuthTab('register')">
+                    <i class="fa-solid fa-user-plus"></i> Team Register
+                </button>
+            </div>
+
+            <div class="auth-body">
+                <!-- SIGN IN PANE -->
+                <form id="paneLogin" class="auth-pane active" onsubmit="handleTeamLogin(event)" autocomplete="off">
+                    <div id="loginAlert" class="alert-box alert-err"></div>
+                    <div class="form-group">
+                        <label for="tlIdentifier">Professional Email or Username</label>
+                        <input type="text" id="tlIdentifier" class="input-ctrl" placeholder="e.g. name@company.com or username" autocomplete="off" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="tlPassword">Password</label>
+                        <input type="password" id="tlPassword" class="input-ctrl" placeholder="Enter your password" autocomplete="new-password" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width:100%;padding:0.72rem;">
+                        <i class="fa-solid fa-right-to-bracket"></i> Sign In to super_admin2
+                    </button>
+                    <p style="font-size:0.72rem;color:#64748b;text-align:center;margin:0.85rem 0 0;">
+                        Only accounts approved by the Super Admin can sign in.
+                    </p>
+                </form>
+
+                <!-- PROFESSIONAL REGISTRATION PANE -->
+                <form id="paneRegister" class="auth-pane" onsubmit="handleTeamRegister(event)" autocomplete="off">
+                    <div id="regErrorAlert" class="alert-box alert-err"></div>
+                    <div id="regSuccessAlert" class="alert-box alert-ok"></div>
+
+                    <div class="form-group">
+                        <label for="trFullName">Full Name (Professional Title)</label>
+                        <input type="text" id="trFullName" class="input-ctrl" placeholder="e.g. Engr. Juan Dela Cruz" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="trEmail">Professional Email Address</label>
+                        <input type="email" id="trEmail" class="input-ctrl" placeholder="e.g. juan.delacruz@architecture.ph" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="trUsername">Username</label>
+                            <input type="text" id="trUsername" class="input-ctrl" placeholder="e.g. juan.cruz" autocomplete="off" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Account Tag</label>
+                            <div style="padding:0.65rem 0.85rem;border-radius:10px;border:1px solid #bae6fd;background:#f0f9ff;color:#0369a1;font-size:0.82rem;font-weight:800;display:flex;align-items:center;gap:0.45rem;">
+                                <i class="fa-solid fa-tag"></i> Team (Standard Uploader)
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="trPassword">Password</label>
+                            <input type="password" id="trPassword" class="input-ctrl" placeholder="Min 4 characters" autocomplete="new-password" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="trConfirm">Confirm Password</label>
+                            <input type="password" id="trConfirm" class="input-ctrl" placeholder="Re-enter password" autocomplete="new-password" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-success" style="width:100%;padding:0.72rem;">
+                        <i class="fa-solid fa-paper-plane"></i> Submit Registration for Approval
+                    </button>
+                    <p style="font-size:0.71rem;color:#64748b;text-align:center;margin:0.8rem 0 0;">
+                        Your registration is permanent and requires Super Admin approval before login.
+                    </p>
+                </form>
+
+                <div style="margin-top:1rem;padding-top:0.85rem;border-top:1px solid #e2e8f0;text-align:center;">
+                    <a href="../system.html" style="font-size:0.74rem;font-weight:700;color:#475569;text-decoration:none;">
+                        <i class="fa-solid fa-arrow-left"></i> Back to System
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- LOGGED-IN TEAM WORKSPACE: HOUSE, BLUEPRINT & COST PUBLISHER-->
+    <!-- ========================================================= -->
+    <div id="teamWorkspace" class="workspace-shell">
+        <header class="top-bar">
+            <div class="top-brand">
+                <div class="top-brand-icon"><i class="fa-solid fa-drafting-compass"></i></div>
+                <div>
+                    <div style="font-family:var(--font-head);font-weight:800;font-size:1rem;">AI Progres Houses — Team Builder (super_admin2)</div>
+                    <div style="font-size:0.7rem;color:#94a3b8;">Upload House Picture, Blueprint, Protection, Recommended Place &amp; Cost Breakdown directly to <code>system.html</code></div>
+                </div>
+            </div>
+            <div class="top-user-area">
+                <div style="text-align:right;">
+                    <div id="wsUserName" style="font-size:0.82rem;font-weight:800;">Team Member</div>
+                    <div id="wsUserMeta" style="font-size:0.68rem;color:#38bdf8;">email • Team</div>
+                </div>
+                <a href="../system.html" target="_blank" class="btn btn-primary btn-sm"><i class="fa-solid fa-globe"></i> View system.html ↗</a>
+                <button type="button" class="btn btn-danger btn-sm" onclick="handleTeamLogout()"><i class="fa-solid fa-right-from-bracket"></i> Log Out</button>
+            </div>
+        </header>
+
+        <main class="main-wrap">
+
+            <form id="housePublisherForm" onsubmit="handlePublishHouse(event)">
+                <input type="hidden" id="editHouseId" value="">
+
+                <!-- SECTION 1: IMAGES & HOUSE IDENTITY -->
+                <div class="card">
+                    <div class="card-head">
+                        <h3><i class="fa-solid fa-images" style="color:#0284c7;"></i> 1. House Picture &amp; Architectural Blueprint Upload</h3>
+                        <span class="badge badge-sky">Requires Admin Approval</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-group">
+                            <label for="hpName">House Design Title / Name *</label>
+                            <input type="text" id="hpName" class="input-ctrl" placeholder="e.g. Davao Coastal Elevated Residence" required>
+                        </div>
+
+                        <div class="grid-2" style="margin-top:0.85rem;">
+                            <div>
+                                <label style="display:block;font-size:0.73rem;font-weight:700;margin-bottom:0.35rem;">House Picture (Exterior / Render) *</label>
+                                <div class="upload-box" onclick="document.getElementById('hpHouseImgInput').click()">
+                                    <i class="fa-solid fa-house-chimney" style="font-size:1.5rem;color:#0284c7;"></i>
+                                    <div style="font-size:0.78rem;font-weight:700;color:#0369a1;margin-top:0.35rem;">Click to Upload House Picture</div>
+                                    <div style="font-size:0.69rem;color:#64748b;">JPG, PNG, WEBP</div>
+                                    <input type="file" id="hpHouseImgInput" accept="image/*" style="display:none;" onchange="handleImageFile(this, 'house')">
+                                    <img id="hpHouseImgPreview" class="preview-img" alt="House Preview">
+                                </div>
+                            </div>
+                            <div>
+                                <label style="display:block;font-size:0.73rem;font-weight:700;margin-bottom:0.35rem;">Architectural Blueprint Picture *</label>
+                                <div class="upload-box" onclick="document.getElementById('hpBlueprintImgInput').click()">
+                                    <i class="fa-solid fa-compass-drafting" style="font-size:1.5rem;color:#4f46e5;"></i>
+                                    <div style="font-size:0.78rem;font-weight:700;color:#3730a3;margin-top:0.35rem;">Click to Upload Architectural Blueprint</div>
+                                    <input type="file" id="hpBlueprintImgInput" accept="image/*" style="display:none;" onchange="handleImageFile(this, 'blueprint')">
+                                    <div style="font-size:0.69rem;color:#64748b;">Floor Plan / CAD Blueprint Image</div>
+                                    <img id="hpBlueprintImgPreview" class="preview-img" alt="Blueprint Preview">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECTION 2: RECOMMENDED PLACE & PROTECTION DETAILS -->
+                <div class="card">
+                    <div class="card-head">
+                        <h3><i class="fa-solid fa-shield-halved" style="color:#059669;"></i> 2. Recommended Place &amp; Structural Protection Rating</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="grid-3">
+                            <div class="form-group">
+                                <label>Recommended Province</label>
+                                <select id="hpProvince" class="select-ctrl" onchange="reloadLocationDropdowns()"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Recommended City / Municipality</label>
+                                <select id="hpCity" class="select-ctrl" onchange="reloadBarangayDropdown()"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Recommended Barangay</label>
+                                <select id="hpBarangay" class="select-ctrl"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Recommended Hazard / Risk Zone</label>
+                                <select id="hpRiskZone" class="select-ctrl">
+                                    <option value="All Risk Zones">All Risk Zones (Universal)</option>
+                                    <option value="Stable Low Risk">Stable Low Risk</option>
+                                    <option value="Moderate Risk">Moderate Risk</option>
+                                    <option value="High Danger Zone">High Danger Zone (Flood / Seismic)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Protection Rating (% Safety)</label>
+                                <input type="number" id="hpSafetyPct" class="input-ctrl" min="1" max="100" value="94" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Roof Profile</label>
+                                <select id="hpRoofType" class="select-ctrl">
+                                    <option value="gable">Gable Roof Profile</option>
+                                    <option value="hip">Hip Roof Profile</option>
+                                    <option value="flat">Flat Concrete Roof</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="grid-3" style="margin-top:0.5rem;">
+                            <div class="form-group">
+                                <label>Foundation Specification</label>
+                                <input type="text" id="hpFoundation" class="input-ctrl" value="Reinforced Concrete Strip Footing &amp; Ground Beams">
+                            </div>
+                            <div class="form-group">
+                                <label>Wall System Specification</label>
+                                <input type="text" id="hpWalls" class="input-ctrl" value="150mm Reinforced CHB Concrete Masonry">
+                            </div>
+                            <div class="form-group">
+                                <label>Roof Engineering Specification</label>
+                                <input type="text" id="hpRoofDesc" class="input-ctrl" value="Storm-Grade Steel Trusses &amp; Pre-painted GI Panels">
+                            </div>
+                        </div>
+
+                        <div class="grid-3" style="margin-top:0.5rem;">
+                            <div class="form-group">
+                                <label>Protection Feature #1</label>
+                                <input type="text" id="hpProt1" class="input-ctrl" value="✓ Reinforced concrete foundation footings">
+                            </div>
+                            <div class="form-group">
+                                <label>Protection Feature #2</label>
+                                <input type="text" id="hpProt2" class="input-ctrl" value="✓ Seismic tie-wire column reinforcing">
+                            </div>
+                            <div class="form-group">
+                                <label>Protection Feature #3</label>
+                                <input type="text" id="hpProt3" class="input-ctrl" value="✓ Elevated slab flood clearance &amp; roof clips">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECTION 3: FLOOR AREA, LAND QUALITY & AREA-BASED COST -->
+                <div class="card">
+                    <div class="card-head">
+                        <h3><i class="fa-solid fa-ruler-combined" style="color:#4f46e5;"></i> 3. Floor Area &amp; Area-Based Construction Cost</h3>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="autoFillMaterialsFromArea()">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Fill Quantities from Area
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="grid-3">
+                            <div class="form-group">
+                                <label>Floor Area (m²)</label>
+                                <input type="number" id="hpArea" class="input-ctrl" min="1" max="1000" value="65" oninput="recalcTotals()" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Land Quality (Area Rate)</label>
+                                <select id="hpAreaTier" class="select-ctrl" onchange="recalcTotals()">
+                                    <option value="residential">Residential(RR) — ₱8,000/m²</option>
+                                    <option value="commercial">Commercial(CR) — ₱11,000/m²</option>
+                                    <option value="industrial">Industrial(I) — ₱6,500/m²</option>
+                                    <option value="agricultural">Agricultural(A) — ₱1,500/m²</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Number of Floors</label>
+                                <select id="hpFloors" class="select-ctrl" onchange="recalcTotals()">
+                                    <option value="1">1 Floor (Bungalow)</option>
+                                    <option value="2">2 Floors (Two-Storey)</option>
+                                    <option value="3">3 Floors (Multi-Level)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Bedrooms</label>
+                                <input type="number" id="hpBeds" class="input-ctrl" min="0" max="10" value="2">
+                            </div>
+                            <div class="form-group">
+                                <label>Bathrooms</label>
+                                <input type="number" id="hpBaths" class="input-ctrl" min="0" max="10" value="1">
+                            </div>
+                            <div class="form-group">
+                                <label>Area-Based Construction Cost (Live)</label>
+                                <input type="text" id="hpAreaCostDisplay" class="input-ctrl" readonly style="background:#f0f9ff;font-weight:800;color:#0284c7;">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECTION 4: MATERIAL / LABOR ITEMS & TOTAL COST -->
+                <div class="card">
+                    <div class="card-head">
+                        <h3><i class="fa-solid fa-file-invoice-dollar" style="color:#0284c7;"></i> 4. Material / Labor Items &amp; Cost Valuation</h3>
+                    </div>
+                    <div class="card-body">
+                        <div style="overflow-x:auto;">
+                            <table class="cost-table">
+                                <thead>
+                                    <tr>
+                                        <th>Material / Labor Item</th>
+                                        <th>Quantity / Days</th>
+                                        <th>Unit Rate (₱)</th>
+                                        <th style="text-align:right;">Price Estimate (₱)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><strong>Portland Cement (Base Structural)</strong></td>
+                                        <td><input type="number" id="qCement" class="input-ctrl" style="width:95px;" value="146" oninput="recalcTotals()"> Bags</td>
+                                        <td><input type="number" id="rCement" class="input-ctrl" style="width:95px;" value="280" oninput="recalcTotals()"></td>
+                                        <td style="text-align:right;font-weight:700;" id="cCement">₱0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Deformed Steel Bars (Structural rebars)</strong></td>
+                                        <td><input type="number" id="qSteel" class="input-ctrl" style="width:95px;" value="975" oninput="recalcTotals()"> kg</td>
+                                        <td><input type="number" id="rSteel" class="input-ctrl" style="width:95px;" value="75" oninput="recalcTotals()"></td>
+                                        <td style="text-align:right;font-weight:700;" id="cSteel">₱0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>CHB Hollow Concrete Blocks (Walls)</strong></td>
+                                        <td><input type="number" id="qBricks" class="input-ctrl" style="width:95px;" value="1950" oninput="recalcTotals()"> pcs</td>
+                                        <td><input type="number" id="rBricks" class="input-ctrl" style="width:95px;" value="15" oninput="recalcTotals()"></td>
+                                        <td style="text-align:right;font-weight:700;" id="cBricks">₱0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Coarse Sand &amp; Gravel (Footings foundation)</strong></td>
+                                        <td><input type="number" id="qSand" class="input-ctrl" style="width:95px;" value="18" oninput="recalcTotals()"> m³</td>
+                                        <td><input type="number" id="rSand" class="input-ctrl" style="width:95px;" value="1500" oninput="recalcTotals()"></td>
+                                        <td style="text-align:right;font-weight:700;" id="cSand">₱0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Coco Structural Lumber (Scaffold framing)</strong></td>
+                                        <td><input type="number" id="qLumber" class="input-ctrl" style="width:95px;" value="609" oninput="recalcTotals()"> bd ft</td>
+                                        <td><input type="number" id="rWood" class="input-ctrl" style="width:95px;" value="80" oninput="recalcTotals()"></td>
+                                        <td style="text-align:right;font-weight:700;" id="cLumber">₱0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Pre-painted GI Roof Panels (Roof envelope)</strong></td>
+                                        <td><input type="number" id="qRoof" class="input-ctrl" style="width:95px;" value="75" oninput="recalcTotals()"> m²</td>
+                                        <td><input type="number" id="rRoof" class="input-ctrl" style="width:95px;" value="450" oninput="recalcTotals()"></td>
+                                        <td style="text-align:right;font-weight:700;" id="cRoof">₱0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Davies Latex Coatings (Interior/Exterior paint)</strong></td>
+                                        <td><input type="number" id="qPaint" class="input-ctrl" style="width:95px;" value="65" oninput="recalcTotals()"> Liters</td>
+                                        <td><input type="number" id="rPaint" class="input-ctrl" style="width:95px;" value="250" oninput="recalcTotals()"></td>
+                                        <td style="text-align:right;font-weight:700;" id="cPaint">₱0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Plumbing &amp; Electrical Fixtures (Utilities Pack)</strong></td>
+                                        <td><input type="number" id="qFixtures" class="input-ctrl" style="width:95px;" value="3" oninput="recalcTotals()"> Sets</td>
+                                        <td><input type="number" id="rFixtures" class="input-ctrl" style="width:95px;" value="4500" oninput="recalcTotals()"></td>
+                                        <td style="text-align:right;font-weight:700;" id="cFixtures">₱0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Specialty Structural / Stilt Surcharge (Optional)</strong></td>
+                                        <td>1 Unit</td>
+                                        <td><input type="number" id="rSpecialty" class="input-ctrl" style="width:95px;" value="0" oninput="recalcTotals()"></td>
+                                        <td style="text-align:right;font-weight:700;" id="cSpecialty">₱0.00</td>
+                                    </tr>
+                                    <tr style="background:#f0f9ff;">
+                                        <td><strong style="color:#0369a1;">Dynamic Construction Labor Cost</strong></td>
+                                        <td>
+                                            <input type="number" id="hpCrewSize" class="input-ctrl" style="width:60px;" min="1" value="2" oninput="recalcTotals()"> Workers ×
+                                            <input type="number" id="hpBaseDays" class="input-ctrl" style="width:68px;" min="1" value="84" oninput="recalcTotals()"> Days
+                                        </td>
+                                        <td><input type="number" id="rLabor" class="input-ctrl" style="width:95px;" value="650" oninput="recalcTotals()"> /day</td>
+                                        <td style="text-align:right;font-weight:800;color:#0369a1;" id="cLabor">₱0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Area-Based Construction Cost</strong></td>
+                                        <td id="lblAreaSummary">65 m² × ₱8,000/m²</td>
+                                        <td>Auto</td>
+                                        <td style="text-align:right;font-weight:800;color:#0284c7;" id="cAreaCost">₱0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Government Permits &amp; Insurance (5%)</td>
+                                        <td>Standard Capstone Margin</td>
+                                        <td>5%</td>
+                                        <td style="text-align:right;font-weight:700;" id="cPermits">₱0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Emergency Construction Contingency (7%)</td>
+                                        <td>7% Buffer</td>
+                                        <td>7%</td>
+                                        <td style="text-align:right;font-weight:700;" id="cContingency">₱0.00</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="summary-strip" style="margin-top:1.1rem;">
+                            <div>
+                                <div style="font-size:0.72rem;color:#94a3b8;text-transform:uppercase;font-weight:700;">TOTAL ESTIMATED BUDGET (Area Cost + Mat. Cost + Labor + Permits &amp; Contingency)</div>
+                                <div id="cGrandTotal" style="font-family:var(--font-head);font-size:1.75rem;font-weight:900;color:#38bdf8;">₱0.00</div>
+                            </div>
+                            <button type="submit" class="btn btn-success" style="padding:0.8rem 1.45rem;font-size:0.9rem;">
+                                <i class="fa-solid fa-cloud-arrow-up"></i> Submit House &amp; Blueprint for Admin Approval
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </form>
+
+            <!-- MY UPLOADED HOUSES LIST (ISOLATED PER ACCOUNT) -->
+            <div class="card">
+                <div class="card-head">
+                    <h3><i class="fa-solid fa-list-check" style="color:#059669;"></i> My Uploaded Houses (Admin Approval &rarr; <code>system.html</code>)</h3>
+                    <span class="badge badge-green" id="publishedCountBadge">0 My Uploads</span>
+                </div>
+                <div class="card-body" style="padding:0;">
+                    <div style="overflow-x:auto;">
+                        <table class="cost-table">
+                            <thead>
+                                <tr>
+                                    <th>House &amp; Blueprint</th>
+                                    <th>Uploaded By</th>
+                                    <th>Recommended Place &amp; Protection</th>
+                                    <th>Area &amp; Land Cost</th>
+                                    <th>Total Budget</th>
+                                    <th style="text-align:right;">Approval Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="publishedHousesBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <div id="sa2Toast" class="toast"><i class="fa-solid fa-circle-check" style="color:#34d399;"></i> <span id="sa2ToastText">Saved</span></div>
+
+    <script src="super_admin_store.js"></script>
+    <script>
+        let houseImgDataUrl = '';
+        let blueprintImgDataUrl = '';
+        let activeWorkspaceUserId = null;
+
+        function resetPublisherFormToDefaults() {
+            const form = document.getElementById('housePublisherForm');
+            if (form) form.reset();
+            const editIdEl = document.getElementById('editHouseId');
+            if (editIdEl) editIdEl.value = '';
+
+            houseImgDataUrl = '';
+            blueprintImgDataUrl = '';
+
+            const houseInput = document.getElementById('hpHouseImgInput');
+            if (houseInput) houseInput.value = '';
+            const bpInput = document.getElementById('hpBlueprintImgInput');
+            if (bpInput) bpInput.value = '';
+
+            const housePrev = document.getElementById('hpHouseImgPreview');
+            if (housePrev) {
+                housePrev.removeAttribute('src');
+                housePrev.style.display = 'none';
+            }
+            const bpPrev = document.getElementById('hpBlueprintImgPreview');
+            if (bpPrev) {
+                bpPrev.removeAttribute('src');
+                bpPrev.style.display = 'none';
+            }
+
+            if (typeof initLocations === 'function') initLocations();
+            if (typeof recalcTotals === 'function') recalcTotals();
+        }
+
+        function esc(s) {
+            return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        }
+        function fmtPeso(n) {
+            return '₱' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+        function showToast(msg) {
+            const t = document.getElementById('sa2Toast');
+            document.getElementById('sa2ToastText').innerText = msg;
+            t.style.display = 'flex';
+            clearTimeout(t._tm);
+            t._tm = setTimeout(() => { t.style.display = 'none'; }, 3000);
+        }
+
+        // ── AUTH & PROFESSIONAL TEAM REGISTRATION ─────────────────────
+        function switchAuthTab(tab) {
+            document.getElementById('tabBtnLogin').classList.toggle('active', tab === 'login');
+            document.getElementById('tabBtnRegister').classList.toggle('active', tab === 'register');
+            document.getElementById('paneLogin').classList.toggle('active', tab === 'login');
+            document.getElementById('paneRegister').classList.toggle('active', tab === 'register');
+            document.getElementById('loginAlert').style.display = 'none';
+            document.getElementById('regErrorAlert').style.display = 'none';
+            document.getElementById('regSuccessAlert').style.display = 'none';
+        }
+
+        function handleTeamLogin(e) {
+            e.preventDefault();
+            const id = document.getElementById('tlIdentifier').value;
+            const pw = document.getElementById('tlPassword').value;
+            const alertBox = document.getElementById('loginAlert');
+            const res = SuperAdminStore.loginTeamMember(id, pw);
+            if (!res.ok) {
+                alertBox.innerText = res.error;
+                alertBox.style.display = 'block';
+                return;
+            }
+            alertBox.style.display = 'none';
+            document.getElementById('tlIdentifier').value = '';
+            document.getElementById('tlPassword').value = '';
+            resetPublisherFormToDefaults();
+            activeWorkspaceUserId = res.user ? res.user.id : null;
+            updateWorkspaceView();
+        }
+
+        function handleTeamRegister(e) {
+            e.preventDefault();
+            const errBox = document.getElementById('regErrorAlert');
+            const okBox = document.getElementById('regSuccessAlert');
+            errBox.style.display = 'none';
+            okBox.style.display = 'none';
+
+            const pw = document.getElementById('trPassword').value;
+            const cf = document.getElementById('trConfirm').value;
+            if (pw !== cf) {
+                errBox.innerText = 'Passwords do not match.';
+                errBox.style.display = 'block';
+                return;
+            }
+
+            const res = SuperAdminStore.registerTeamMember({
+                fullName: document.getElementById('trFullName').value,
+                email: document.getElementById('trEmail').value,
+                username: document.getElementById('trUsername').value,
+                password: pw
+            });
+
+            if (!res.ok) {
+                errBox.innerText = res.error;
+                errBox.style.display = 'block';
+                return;
+            }
+
+            okBox.innerHTML = `<i class="fa-solid fa-circle-check"></i> Account registered permanently for <strong>${esc(res.account.fullName)}</strong> (${esc(res.account.email)}). Please wait for the Super Admin to approve your account before signing in.`;
+            okBox.style.display = 'block';
+            document.getElementById('paneRegister').reset();
+        }
+
+        function handleTeamLogout() {
+            SuperAdminStore.logoutTeamMember();
+            activeWorkspaceUserId = null;
+            resetPublisherFormToDefaults();
+            document.getElementById('tlIdentifier').value = '';
+            document.getElementById('tlPassword').value = '';
+            document.getElementById('publishedHousesBody').innerHTML = '';
+            updateWorkspaceView();
+        }
+
+        function updateWorkspaceView() {
+            const user = SuperAdminStore.getCurrentTeamMember();
+            document.getElementById('teamAuthScreen').style.display = user ? 'none' : 'flex';
+            const ws = document.getElementById('teamWorkspace');
+            if (user) {
+                if (activeWorkspaceUserId !== user.id) {
+                    resetPublisherFormToDefaults();
+                    activeWorkspaceUserId = user.id;
+                }
+                ws.classList.add('active');
+                const tag = user.isMaster ? 'Admin' : 'Team';
+                document.getElementById('wsUserName').innerHTML = `${esc(user.fullName)} <span style="display:inline-block;margin-left:0.35rem;padding:0.12rem 0.45rem;border-radius:99px;font-size:0.65rem;font-weight:800;background:${user.isMaster ? '#fef3c7' : '#e0f2fe'};color:${user.isMaster ? '#92400e' : '#0369a1'};">Tag: ${tag}</span>`;
+                document.getElementById('wsUserMeta').innerText = `${user.email} • @${user.username}`;
+                renderPublishedHouses();
+            } else {
+                if (activeWorkspaceUserId !== null) {
+                    resetPublisherFormToDefaults();
+                    activeWorkspaceUserId = null;
+                }
+                ws.classList.remove('active');
+            }
+        }
+
+        // ── LOCATIONS DROPDOWN ────────────────────────────────────────
+        function initLocations() {
+            const pSel = document.getElementById('hpProvince');
+            pSel.innerHTML = Object.entries(SuperAdminStore.LOCATION_CATALOG)
+                .map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join('');
+            reloadLocationDropdowns();
+        }
+
+        function reloadLocationDropdowns() {
+            const pKey = document.getElementById('hpProvince').value;
+            const cities = (SuperAdminStore.LOCATION_CATALOG[pKey] || {}).cities || {};
+            const cSel = document.getElementById('hpCity');
+            cSel.innerHTML = Object.entries(cities).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join('');
+            reloadBarangayDropdown();
+        }
+
+        function reloadBarangayDropdown() {
+            const pKey = document.getElementById('hpProvince').value;
+            const cKey = document.getElementById('hpCity').value;
+            const barangays = (((SuperAdminStore.LOCATION_CATALOG[pKey] || {}).cities || {})[cKey] || {}).barangays || [];
+            document.getElementById('hpBarangay').innerHTML = barangays.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+        }
+
+        // ── IMAGE UPLOADS (HOUSE PICTURE & BLUEPRINT) ─────────────────
+        function handleImageFile(input, targetType) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                // Compress slightly via canvas so localStorage never overflows on high-res photos
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 900;
+                    let w = img.naturalWidth, h = img.naturalHeight;
+                    if (w > maxDim || h > maxDim) {
+                        const sc = maxDim / Math.max(w, h);
+                        w = Math.round(w * sc);
+                        h = Math.round(h * sc);
+                    }
+                    const c = document.createElement('canvas');
+                    c.width = w; c.height = h;
+                    c.getContext('2d').drawImage(img, 0, 0, w, h);
+                    const compressed = c.toDataURL('image/jpeg', 0.82);
+
+                    if (targetType === 'house') {
+                        houseImgDataUrl = compressed;
+                        const prev = document.getElementById('hpHouseImgPreview');
+                        prev.src = compressed;
+                        prev.style.display = 'block';
+                    } else {
+                        blueprintImgDataUrl = compressed;
+                        const prev = document.getElementById('hpBlueprintImgPreview');
+                        prev.src = compressed;
+                        prev.style.display = 'block';
+                    }
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // ── COST CALCULATOR ───────────────────────────────────────────
+        function autoFillMaterialsFromArea() {
+            const area = parseFloat(document.getElementById('hpArea').value) || 65;
+            const floors = parseInt(document.getElementById('hpFloors').value, 10) || 1;
+            const beds = parseInt(document.getElementById('hpBeds').value, 10) || 0;
+            const baths = parseInt(document.getElementById('hpBaths').value, 10) || 0;
+            const scale = (area * floors) / 80;
+            document.getElementById('qCement').value = Math.round(180 * scale);
+            document.getElementById('qSteel').value = Math.round(1200 * scale);
+            document.getElementById('qBricks').value = Math.round(2400 * scale);
+            document.getElementById('qSand').value = Math.round(22 * scale);
+            document.getElementById('qLumber').value = Math.round(750 * scale);
+            document.getElementById('qRoof').value = Math.round(area * 1.15);
+            document.getElementById('qPaint').value = Math.round(80 * scale);
+            document.getElementById('qFixtures').value = beds + baths + 2;
+            document.getElementById('hpBaseDays').value = Math.round(55 + (area * 0.45) * floors);
+            recalcTotals();
+            showToast('Auto-calculated material quantities & working days from Floor Area');
+        }
+
+        function getCalcSnapshot() {
+            const num = (id) => parseFloat(document.getElementById(id).value) || 0;
+            const area = num('hpArea');
+            const tier = document.getElementById('hpAreaTier').value;
+            const rateMap = { residential: 8000, commercial: 11000, industrial: 6500, agricultural: 1500 };
+            const areaRate = rateMap[tier] || 8000;
+            const areaCost = area * areaRate;
+
+            const mult = {
+                cement: num('qCement'),
+                steel: num('qSteel'),
+                bricks: num('qBricks'),
+                sand: num('qSand'),
+                lumber: num('qLumber'),
+                roof: num('qRoof'),
+                paint: num('qPaint'),
+                fixtures: num('qFixtures')
+            };
+            const rates = {
+                cement: num('rCement'),
+                steel: num('rSteel'),
+                bricks: num('rBricks'),
+                sand: num('rSand'),
+                wood: num('rWood'),
+                roof: num('rRoof'),
+                paint: num('rPaint'),
+                fixtures: num('rFixtures'),
+                labor: num('rLabor')
+            };
+            const specialty = num('rSpecialty');
+
+            const cCement = mult.cement * rates.cement;
+            const cSteel = mult.steel * rates.steel;
+            const cBricks = mult.bricks * rates.bricks;
+            const cSand = mult.sand * rates.sand;
+            const cLumber = mult.lumber * rates.wood;
+            const cRoof = mult.roof * rates.roof;
+            const cPaint = mult.paint * rates.paint;
+            const cFixtures = mult.fixtures * rates.fixtures;
+            const matCost = cCement + cSteel + cBricks + cSand + cLumber + cRoof + cPaint + cFixtures + specialty;
+
+            const crewSize = Math.max(1, parseInt(document.getElementById('hpCrewSize').value, 10) || 2);
+            const baseDays = Math.max(1, parseInt(document.getElementById('hpBaseDays').value, 10) || 60);
+            const laborCost = crewSize * baseDays * rates.labor;
+
+            const baseCost = matCost + laborCost;
+            const permitsCost = Math.round(baseCost * 0.05);
+            const contingencyCost = Math.round(baseCost * 0.07);
+            const totalCost = areaCost + baseCost + permitsCost + contingencyCost;
+
+            return {
+                area, tier, areaRate, areaCost, mult, rates, specialty,
+                cCement, cSteel, cBricks, cSand, cLumber, cRoof, cPaint, cFixtures,
+                matCost, crewSize, baseDays, laborCost, permitsCost, contingencyCost, totalCost
+            };
+        }
+
+        function recalcTotals() {
+            const c = getCalcSnapshot();
+            document.getElementById('cCement').innerText = fmtPeso(c.cCement);
+            document.getElementById('cSteel').innerText = fmtPeso(c.cSteel);
+            document.getElementById('cBricks').innerText = fmtPeso(c.cBricks);
+            document.getElementById('cSand').innerText = fmtPeso(c.cSand);
+            document.getElementById('cLumber').innerText = fmtPeso(c.cLumber);
+            document.getElementById('cRoof').innerText = fmtPeso(c.cRoof);
+            document.getElementById('cPaint').innerText = fmtPeso(c.cPaint);
+            document.getElementById('cFixtures').innerText = fmtPeso(c.cFixtures);
+            document.getElementById('cSpecialty').innerText = fmtPeso(c.specialty);
+            document.getElementById('cLabor').innerText = fmtPeso(c.laborCost);
+            document.getElementById('cAreaCost').innerText = fmtPeso(c.areaCost);
+            document.getElementById('hpAreaCostDisplay').value = fmtPeso(c.areaCost);
+            document.getElementById('lblAreaSummary').innerText = `${c.area} m² × ₱${c.areaRate.toLocaleString('en-US')}/m²`;
+            document.getElementById('cPermits').innerText = fmtPeso(c.permitsCost);
+            document.getElementById('cContingency').innerText = fmtPeso(c.contingencyCost);
+            document.getElementById('cGrandTotal').innerText = fmtPeso(c.totalCost);
+        }
+
+        function handlePublishHouse(e) {
+            e.preventDefault();
+            const c = getCalcSnapshot();
+            const name = document.getElementById('hpName').value.trim();
+            if (!name) return;
+
+            const finalHouseImg = houseImgDataUrl || 'Img/Small_House.png';
+            const finalBpImg = blueprintImgDataUrl || 'Img/Small_House_BluePrint.png';
+
+            const pKey = document.getElementById('hpProvince').value;
+            const cKey = document.getElementById('hpCity').value;
+            const provName = (SuperAdminStore.LOCATION_CATALOG[pKey] || {}).name || pKey;
+            const cityName = (((SuperAdminStore.LOCATION_CATALOG[pKey] || {}).cities || {})[cKey] || {}).name || cKey;
+            const brgyName = document.getElementById('hpBarangay').value;
+            const safetyNum = Math.min(100, Math.max(1, parseInt(document.getElementById('hpSafetyPct').value, 10) || 90));
+
+            const payload = {
+                id: document.getElementById('editHouseId').value || undefined,
+                name,
+                img: finalHouseImg,
+                blueprint: finalBpImg,
+                area: c.area,
+                floors: parseInt(document.getElementById('hpFloors').value, 10) || 1,
+                beds: parseInt(document.getElementById('hpBeds').value, 10) || 0,
+                baths: parseInt(document.getElementById('hpBaths').value, 10) || 0,
+                areaTier: c.tier,
+                roofType: document.getElementById('hpRoofType').value,
+                safetyScore: `${safetyNum}% Safety`,
+                recommendedProvince: provName,
+                recommendedProvinceKey: pKey,
+                recommendedCity: cityName,
+                recommendedBarangay: brgyName,
+                recommendedRisk: document.getElementById('hpRiskZone').value,
+                foundation: document.getElementById('hpFoundation').value.trim(),
+                walls: document.getElementById('hpWalls').value.trim(),
+                roof: document.getElementById('hpRoofDesc').value.trim(),
+                adaptations: [
+                    document.getElementById('hpProt1').value.trim(),
+                    document.getElementById('hpProt2').value.trim(),
+                    document.getElementById('hpProt3').value.trim()
+                ].filter(Boolean),
+                baseDays: c.baseDays,
+                crewSize: c.crewSize,
+                multipliers: c.mult,
+                customRates: c.rates,
+                specialty: c.specialty,
+                areaCost: c.areaCost,
+                matCost: c.matCost,
+                laborCost: c.laborCost,
+                permitsCost: c.permitsCost,
+                contingencyCost: c.contingencyCost,
+                totalCost: c.totalCost
+            };
+
+            const saved = SuperAdminStore.publishTeamHouse(payload);
+            resetPublisherFormToDefaults();
+            renderPublishedHouses();
+            if (saved && saved.approvalStatus === 'Approved') {
+                showToast(`Published "${name}" live to system.html!`);
+            } else {
+                showToast(`Submitted "${name}" for Super Admin approval. An email confirmation will be sent to your Gmail once approved.`);
+            }
+        }
+
+        function renderPublishedHouses() {
+            const cur = SuperAdminStore.getCurrentTeamMember();
+            const allHouses = SuperAdminStore.getHouses();
+            const houses = cur
+                ? allHouses.filter(h => {
+                    if (cur.isMaster) return true;
+                    const sameId = h.createdById && cur.id && h.createdById === cur.id;
+                    const sameEmail = cur.email && h.createdByEmail && h.createdByEmail.toLowerCase() === cur.email.toLowerCase();
+                    return sameId || sameEmail;
+                })
+                : [];
+            document.getElementById('publishedCountBadge').innerText = `${houses.length} My Uploads`;
+            document.getElementById('publishedHousesBody').innerHTML = houses.map(h => {
+                const status = h.approvalStatus || 'Pending Approval';
+                let statusBadge = '<span class="badge" style="background:#fef3c7;color:#92400e;">Pending Admin Approval</span>';
+                if (status === 'Approved') {
+                    statusBadge = '<span class="badge badge-green">Approved • Live in system.html</span>';
+                } else if (status === 'Rejected') {
+                    statusBadge = '<span class="badge" style="background:#fee2e2;color:#b91c1c;">Rejected by Admin</span>';
+                }
+                const tag = esc(h.createdByTag || (h.createdById === 'master_admin' ? 'Admin' : 'Team'));
+                return `
+                <tr>
+                    <td>
+                        <div style="display:flex;align-items:center;gap:0.5rem;">
+                            <img src="${esc(h.img.startsWith('data:') ? h.img : '../' + h.img)}" style="width:48px;height:36px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1;">
+                            <img src="${esc(h.blueprint.startsWith('data:') ? h.blueprint : '../' + h.blueprint)}" style="width:48px;height:36px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1;">
+                            <div><strong>${esc(h.name)}</strong><br><span style="font-size:0.7rem;color:#64748b;">${h.floors}F • ${h.beds}BR/${h.baths}TB</span></div>
+                        </div>
+                    </td>
+                    <td><strong>${esc(h.createdByName)}</strong> <span class="badge badge-sky" style="font-size:0.65rem;">${tag}</span><br><span style="font-size:0.7rem;color:#64748b;">${esc(h.createdByEmail)}</span></td>
+                    <td><strong>${esc([h.recommendedBarangay, h.recommendedCity, h.recommendedProvince].filter(Boolean).join(', '))}</strong><br><span class="badge badge-sky">${esc(h.safetyScore)} • ${esc(h.recommendedRisk)}</span></td>
+                    <td><strong>${h.area} m²</strong> (${esc(h.areaTier)})<br><span style="font-size:0.72rem;color:#0284c7;">Area Cost: ${fmtPeso(h.areaCost)}</span></td>
+                    <td style="font-weight:900;color:#059669;">${fmtPeso(h.totalCost)}</td>
+                    <td style="text-align:right;white-space:nowrap;">
+                        ${statusBadge}<br>
+                        <span style="font-size:0.66rem;color:#64748b;">Admin-only removal</span>
+                    </td>
+                </tr>
+            `;
+            }).join('') || '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:1.5rem;">You have not uploaded any houses under your account yet.</td></tr>';
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initLocations();
+            recalcTotals();
+            updateWorkspaceView();
+            SuperAdminStore.subscribe(() => {
+                updateWorkspaceView();
+            });
+        });
+    </script>
+</body>
+
+</html>
