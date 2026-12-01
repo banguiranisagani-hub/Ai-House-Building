@@ -2850,7 +2850,11 @@ function handlePhotoDrop(event) {
     const uploadCard = document.getElementById('photoUploadCard');
     if (uploadCard) uploadCard.style.borderColor = 'rgba(14,165,233,0.35)';
     const file = event.dataTransfer.files[0];
-    if (file && file.type.startsWith('image/')) handlePhotoUpload(file);
+    if (file && file.type.startsWith('image/')) {
+        handlePhotoUpload(file);
+    } else if (file) {
+        showPhotoAnalyzeRejection();
+    }
 }
 
 /**
@@ -3193,9 +3197,234 @@ async function attemptImageOcrScan(imgElement) {
     return null;
 }
 
+/** Hide any previous invalid-photo rejection alert banner */
+function hidePhotoAnalyzeRejection() {
+    const errBanner = document.getElementById('photoAnalyzeErrorBanner');
+    if (errBanner) errBanner.style.display = 'none';
+}
+
+/**
+ * Display the clear rejection message when an uploaded photo is unrelated to a house or blueprint.
+ * Restores Step 1 upload UI and never creates a house model or switches to Step 2.
+ */
+function showPhotoAnalyzeRejection(reasonDetail = '') {
+    const overlay = document.getElementById('analyzingOverlay');
+    const uploadCard = document.getElementById('photoUploadCard');
+    const errBanner = document.getElementById('photoAnalyzeErrorBanner');
+    const errTitle = document.getElementById('photoAnalyzeErrorTitle');
+    const errSub = document.getElementById('photoAnalyzeErrorSub');
+
+    if (overlay) overlay.style.display = 'none';
+    if (uploadCard) uploadCard.style.opacity = '1';
+
+    if (typeof window.transitionWizard === 'function') {
+        const step2 = document.getElementById('step2Container');
+        if (step2 && step2.style.display !== 'none') {
+            window.transitionWizard(1);
+        }
+    }
+
+    if (errTitle) {
+        errTitle.innerText = 'Sorry, your photo is cant be analyze';
+    }
+    if (errSub) {
+        errSub.innerText = reasonDetail
+            ? `No house exterior or architectural blueprint was detected (${reasonDetail}). Please upload a valid house photo or floor plan blueprint.`
+            : 'The uploaded image does not appear to contain a house, building exterior, or architectural blueprint/floor plan. Please upload a valid house photo or blueprint.';
+    }
+    if (errBanner) {
+        errBanner.style.display = 'block';
+        if (typeof errBanner.scrollIntoView === 'function') {
+            errBanner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    }
+}
+
+/**
+ * Validates whether an uploaded image actually depicts a house/building or architectural blueprint.
+ * Combines OCR text semantics, filename safety checks, and Canvas Sobel straight-line computer vision.
+ */
+function validateHouseOrBlueprintImage(imgElement, rawText = '', fileName = '') {
+    try {
+        const wNat = imgElement.naturalWidth || imgElement.width || 0;
+        const hNat = imgElement.naturalHeight || imgElement.height || 0;
+        if (wNat < 60 || hNat < 60) {
+            return { valid: false, reason: 'image resolution is too small to verify architecture' };
+        }
+
+        const lowerText = (rawText || '').toLowerCase();
+        const lowerFile = (fileName || '').toLowerCase();
+
+        // 1. Check OCR text for house / blueprint domain vocabulary & dimensions
+        const archKeywords = [
+            'floor plan', 'floorplan', 'ground floor', 'second floor', 'third floor',
+            'foundation', 'roof plan', 'elevation', 'section', 'scale 1:', 'scale 1/',
+            'blueprint', 'draft', 'architectural', 'porch', 'living', 'dining',
+            'bedroom', 'bed room', 'master', 'bath', 't&b', 'toilet', 'kitchen',
+            'carport', 'garage', 'terrace', 'balcony', 'hallway', 'corridor',
+            'foyer', 'veranda', 'stairs', 'staircase', 'pantry', 'laundry',
+            'storage', 'utility', 'bungalow', 'storey', 'story', 'duplex',
+            'house', 'home', 'residence', 'facade', 'floor area', 'lot area',
+            'sqm', 'sq.m', 'm2', 'm²', 'square meter', 'chb', 'truss'
+        ];
+        let archKeywordHits = 0;
+        for (const kw of archKeywords) {
+            if (lowerText.includes(kw)) archKeywordHits++;
+        }
+
+        const hasDimensions = Boolean(
+            parseStatedAreaFromText(rawText) ||
+            /\b\d{1,2}(?:\.\d+)?\s*[*xX×]\s*\d{1,2}(?:\.\d+)?\b/.test(rawText || '') ||
+            (/\b([3-9]|1\d|2[0-5])\.\d{2}\b/.test(rawText || '') && (rawText.match(/\b([3-9]|1\d|2[0-5])\.\d{2}\b/g) || []).length >= 2)
+        );
+        const ocrWords = (rawText || '').match(/[a-zA-Z]{3,}/g) || [];
+
+        // Explicit non-house filename subject check when OCR finds zero architectural evidence
+        if (archKeywordHits === 0 && !hasDimensions) {
+            const nonHouseRe = /(?:^|[\W_])(selfie|portrait|face|cat|cats|dog|dogs|puppy|kitten|pet|pets|animal|bird|fish|food|meal|lunch|dinner|breakfast|pizza|burger|cake|coffee|car|cars|truck|bike|motorcycle|vehicle|meme|memes|receipt|invoice|avatar|anime|cartoon|flower|flowers|tree|forest|ocean|beach|mountain|sunset|logo|qr|barcode|wallpaper|profile)(?:$|[\W_])/i;
+            if (nonHouseRe.test(lowerFile)) {
+                return { valid: false, reason: 'subject does not match a house or blueprint' };
+            }
+        }
+
+        // 2. Canvas Computer Vision: Contrast, Color Regions, Sobel Edge Orientation & Line Continuity
+        const W = 128, H = 128;
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(imgElement, 0, 0, W, H);
+        const data = ctx.getImageData(0, 0, W, H).data;
+
+        let lumSum = 0, lumSq = 0;
+        let whitePx = 0, blueCadPx = 0, centerSkinPx = 0, centerTotal = 0;
+        const lum = new Float32Array(W * H);
+
+        for (let y = 0; y < H; y++) {
+            for (let x = 0; x < W; x++) {
+                const idx = (y * W + x) * 4;
+                const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+                const l = 0.299 * r + 0.587 * g + 0.114 * b;
+                lum[y * W + x] = l;
+                lumSum += l;
+                lumSq += l * l;
+
+                if (r > 230 && g > 230 && b > 230) whitePx++;
+                if (b > r + 25 && b > g + 10 && r < 110) blueCadPx++;
+
+                const isSkin = (r > 95 && g > 40 && b > 20 &&
+                    (Math.max(r, g, b) - Math.min(r, g, b) > 15) &&
+                    Math.abs(r - g) > 15 && r > g && r > b);
+                if (x >= W * 0.2 && x <= W * 0.8 && y >= H * 0.15 && y <= H * 0.85) {
+                    centerTotal++;
+                    if (isSkin) centerSkinPx++;
+                }
+            }
+        }
+
+        const totalPx = W * H;
+        const meanLum = lumSum / totalPx;
+        const stdLum = Math.sqrt(Math.max(0, (lumSq / totalPx) - meanLum * meanLum));
+
+        if (stdLum < 10) {
+            return { valid: false, reason: 'blank or uniform image with no structural features' };
+        }
+
+        let strongEdges = 0, horizEdges = 0, vertEdges = 0, diagRoofEdges = 0;
+        const rowStrong = new Int32Array(H);
+        const colStrong = new Int32Array(W);
+
+        for (let y = 1; y < H - 1; y++) {
+            for (let x = 1; x < W - 1; x++) {
+                const tl = lum[(y - 1) * W + (x - 1)], tc = lum[(y - 1) * W + x], tr = lum[(y - 1) * W + (x + 1)];
+                const ml = lum[y * W + (x - 1)], mr = lum[y * W + (x + 1)];
+                const bl = lum[(y + 1) * W + (x - 1)], bc = lum[(y + 1) * W + x], br = lum[(y + 1) * W + (x + 1)];
+
+                const gx = -tl + tr - 2 * ml + 2 * mr - bl + br;
+                const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
+                const mag = Math.sqrt(gx * gx + gy * gy);
+
+                if (mag > 45) {
+                    strongEdges++;
+                    let deg = Math.abs(Math.atan2(gy, gx) * 180 / Math.PI);
+                    if (deg > 90) deg = 180 - deg;
+                    if (deg >= 78) { horizEdges++; rowStrong[y]++; }
+                    else if (deg <= 12) { vertEdges++; colStrong[x]++; }
+                    else if (deg >= 35 && deg <= 72) { diagRoofEdges++; }
+                }
+            }
+        }
+
+        let rowLineHits = 0, colLineHits = 0;
+        for (let y = 0; y < H; y++) if (rowStrong[y] >= 22) rowLineHits++;
+        for (let x = 0; x < W; x++) if (colStrong[x] >= 20) colLineHits++;
+
+        const edgeDensity = strongEdges / totalPx;
+        const hvRatio = strongEdges > 0 ? (horizEdges + vertEdges) / strongEdges : 0;
+        const roofRatio = strongEdges > 0 ? diagRoofEdges / strongEdges : 0;
+        const whiteRatio = whitePx / totalPx;
+        const blueCadRatio = blueCadPx / totalPx;
+        const skinCenterRatio = centerTotal > 0 ? centerSkinPx / centerTotal : 0;
+
+        if (edgeDensity < 0.025) {
+            return { valid: false, reason: 'no architectural lines or edges detected' };
+        }
+
+        // Reject pure static noise / random non-structural textures
+        if (edgeDensity > 0.78 && hvRatio < 0.29 && rowLineHits < 15) {
+            return { valid: false, reason: 'image lacks coherent architectural walls or rooflines' };
+        }
+
+        // Reject text documents, chat screenshots, receipts, or memes containing prose without architectural words
+        if (archKeywordHits === 0 && !hasDimensions && (ocrWords.length >= 4 || (whiteRatio >= 0.55 && ocrWords.length >= 2))) {
+            return { valid: false, reason: 'text/document image detected without house or blueprint specifications' };
+        }
+
+        // Strong positive OCR confirmation (explicit blueprint/house labels)
+        if (archKeywordHits >= 2 || (archKeywordHits >= 1 && hasDimensions)) {
+            return { valid: true, mode: 'ocr_confirmed' };
+        }
+
+        // Visual CAD Blueprint verification (white paper or blueprint blue background + orthogonal wall lines)
+        const isCadVisual = (whiteRatio >= 0.45 || blueCadRatio >= 0.35) &&
+            hvRatio >= 0.42 &&
+            rowLineHits >= 8 &&
+            colLineHits >= 6 &&
+            edgeDensity >= 0.04;
+        if (isCadVisual) {
+            return { valid: true, mode: 'cad_visual' };
+        }
+
+        // Visual House Photo / Architectural Render verification (horizontal eaves, vertical walls, roof geometry)
+        const isSelfieOrPortrait = skinCenterRatio > 0.42 && hvRatio < 0.38 && rowLineHits < 25;
+        const isHouseVisual = !isSelfieOrPortrait &&
+            edgeDensity >= 0.16 &&
+            rowLineHits >= 12 &&
+            colLineHits >= 6 &&
+            hvRatio >= 0.285 &&
+            (hvRatio + roofRatio) >= 0.58;
+
+        if (isHouseVisual) {
+            return { valid: true, mode: 'house_visual' };
+        }
+
+        return { valid: false, reason: 'no recognizable house structure or blueprint floor plan found' };
+    } catch (e) {
+        console.warn('Photo validation notice:', e);
+        return { valid: true, mode: 'fallback' };
+    }
+}
+window.validateHouseOrBlueprintImage = validateHouseOrBlueprintImage;
+window.showPhotoAnalyzeRejection = showPhotoAnalyzeRejection;
+
 /** Main entry — called when user selects or drops a house photo or blueprint */
 async function handlePhotoUpload(file) {
     if (!file) return;
+    hidePhotoAnalyzeRejection();
+    if (file.type && !file.type.startsWith('image/')) {
+        showPhotoAnalyzeRejection('unsupported file type');
+        return;
+    }
     const photoInput = document.getElementById('housePhotoInput');
     if (photoInput) photoInput.value = '';
     const reader = new FileReader();
@@ -3211,7 +3440,7 @@ async function handlePhotoUpload(file) {
         if (uploadCard) uploadCard.style.opacity = '0.35';
 
         if (mainTxt) mainTxt.innerHTML = '<span style="color:#38bdf8;"><i class="fa-solid fa-spinner fa-spin"></i> AI Analyzing Image & Blueprint...</span>';
-        if (subTxt) subTxt.innerText = 'Scanning architectural dimensions, floor plans, room layouts, and elevations...';
+        if (subTxt) subTxt.innerText = 'Verifying house/blueprint structure, dimensions, room layouts, and elevations...';
 
         // Check manual input hint first
         const hintInput = document.getElementById('photoAreaHint');
@@ -3224,6 +3453,9 @@ async function handlePhotoUpload(file) {
         }
 
         const img = new Image();
+        img.onerror = function () {
+            showPhotoAnalyzeRejection('unable to read image file');
+        };
         img.onload = async function () {
             const w = img.naturalWidth;
             const h = img.naturalHeight;
@@ -3231,6 +3463,13 @@ async function handlePhotoUpload(file) {
             // Perform deep OCR pass on the image
             const ocrResult = await attemptImageOcrScan(img);
             const rawText = ocrResult ? (ocrResult.rawText || '') : '';
+
+            // Strict validation gate: reject non-house / non-blueprint photos
+            const validation = validateHouseOrBlueprintImage(img, rawText, file.name);
+            if (!validation || !validation.valid) {
+                showPhotoAnalyzeRejection(validation ? validation.reason : '');
+                return;
+            }
 
             // Extract comprehensive architectural features
             const features = parseArchitecturalBlueprintFeatures(rawText, file.name, img);
