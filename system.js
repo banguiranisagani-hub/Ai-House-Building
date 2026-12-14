@@ -459,20 +459,19 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function launchProtectedPortal(portalNum) {
+    function launchProtectedPortal() {
         const nonce = (window.crypto && typeof window.crypto.randomUUID === 'function')
             ? window.crypto.randomUUID()
             : (Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12));
         try {
-            localStorage.setItem('AIPROGRES_PORTAL_GATE_' + portalNum, JSON.stringify({
+            localStorage.setItem('AIPROGRES_PORTAL_GATE_1', JSON.stringify({
                 nonce,
                 ts: Date.now()
             }));
         } catch (err) {
             console.warn('Portal gate storage notice:', err);
         }
-        const target = portalNum === 1 ? 'Super-Admin/super_admin.html' : 'Super-Admin/super_admin2.html';
-        const url = target + '?gate=' + encodeURIComponent(nonce);
+        const url = 'Super-Admin/super_admin.html?gate=' + encodeURIComponent(nonce);
         const tab = window.open(url, '_blank');
         if (!tab) {
             window.location.href = url;
@@ -484,12 +483,9 @@ document.addEventListener('DOMContentLoaded', () => {
             // Clear any prior shortcut authorization whenever user enters system.html
             // so typing Super-Admin URLs directly in the address bar is always blocked.
             localStorage.removeItem('AIPROGRES_PORTAL_GATE_1');
-            localStorage.removeItem('AIPROGRES_PORTAL_GATE_2');
             sessionStorage.removeItem('AIPROGRES_PORTAL_GATE_1');
-            sessionStorage.removeItem('AIPROGRES_PORTAL_GATE_2');
             sessionStorage.removeItem('AIPROGRES_PORTAL_ACTIVE_1');
-            sessionStorage.removeItem('AIPROGRES_PORTAL_ACTIVE_2');
-        } catch (e) {}
+        } catch (e) { }
         loadTeamUploadedHousesFromStorage();
         window.addEventListener('storage', (e) => {
             if (e.key === 'AIPROGRES_TEAM_HOUSES_V1') {
@@ -505,10 +501,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (e.ctrlKey && e.altKey && e.shiftKey) {
                 if (e.code === 'Digit1' || e.code === 'Numpad1' || e.key === '1' || e.key === '!') {
                     e.preventDefault();
-                    launchProtectedPortal(1);
-                } else if (e.code === 'Digit2' || e.code === 'Numpad2' || e.key === '2' || e.key === '@') {
-                    e.preventDefault();
-                    launchProtectedPortal(2);
+                    launchProtectedPortal();
                 }
             }
         });
