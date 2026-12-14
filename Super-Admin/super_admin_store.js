@@ -1,43 +1,50 @@
-/**
- * Super-Admin Shared Persistence & Sync Store
- * Strictly manages:
- *  - Master Super Admin authentication (admin / admin123, tag: Admin)
- *  - Permanent Team Registrations (tag: Team) & Admin Approval Workflow
- *  - House, Blueprint, Protection, Location & Cost Uploads requiring Admin Approval before publishing to system.html
- *  - Professional Gmail Notification Builder & Outbox Log
- *  - Complete Activity Monitoring Logs for super_admin.html
- */
+// =====================================================================
+// AI PROGRES HOUSES — SUPER ADMIN PERSISTENCE STORE (SINGLE ADMIN)
+// Clean slate: zero seeded/fake houses, logs, or emails.
+// =====================================================================
 (function (global) {
-    const ACCOUNTS_KEY = 'AIPROGRES_TEAM_ACCOUNTS_V1';
     const HOUSES_KEY = 'AIPROGRES_TEAM_HOUSES_V1';
     const LOGS_KEY = 'AIPROGRES_TEAM_LOGS_V1';
     const EMAILS_KEY = 'AIPROGRES_EMAIL_LOG_V1';
-    const MASTER_SESSION_KEY = 'SA_MASTER_LOGGED_IN';
-    const TEAM_SESSION_KEY = 'SA2_TEAM_USER';
+    const MASTER_SESSION_KEY = 'AIPROGRES_MASTER_SESSION_V1';
 
     const LOCATION_CATALOG = {
-        davao_norte: {
+        davao_del_norte: {
             name: 'Davao del Norte',
             cities: {
-                panabo: { name: 'Panabo City', barangays: ['San Vicente', 'Gredu', 'New Pandan', 'Quezon'] },
-                tagum: { name: 'Tagum City', barangays: ['Apokon', 'Mankilam', 'Visayan Village', 'Magugpo West'] },
-                samal: { name: 'Samal City (IGACOS)', barangays: ['Babak', 'Peñaplata', 'Kaputian', 'Villarica'] },
-                carmen: { name: 'Carmen', barangays: ['Ising (Poblacion)', 'Alejal', 'Magsaysay', 'Tuganay'] },
-                sto_tomas: { name: 'Sto. Tomas', barangays: ['Tibal-on', 'Kimamon', 'San Miguel', 'New Visayas'] }
+                panabo: { name: 'Panabo City', barangays: ['San Vicente', 'Gredu (Pob.)', 'New Visayas', 'Sto. Niño', 'Cagangohan', 'J.P. Laurel', 'Southern Davao'] },
+                tagum: { name: 'Tagum City', barangays: ['Apokon', 'Mankilam', 'Magugpo Poblacion', 'Visayan Village', 'La Filipina', 'Pagsabangan'] },
+                samal: { name: 'Island Garden City of Samal', barangays: ['Babak', 'Peñaplata (Pob.)', 'Kaputian', 'Caliclic', 'Miranda'] },
+                carmen: { name: 'Carmen', barangays: ['Ising (Pob.)', 'Taba', 'Santo Niño', 'Mabuhay', 'Guadalupe'] },
+                santo_tomas: { name: 'Santo Tomas', barangays: ['Tibal-og (Pob.)', 'La Libertad', 'Salvacion', 'Kinamayan'] }
             }
         },
         davao_sur: {
             name: 'Davao del Sur',
             cities: {
-                davao_city: { name: 'Davao City', barangays: ['Buhangin', 'Talomo', 'Agdao', 'Toril', 'Bajada'] },
-                digos: { name: 'Digos City', barangays: ['Tres de Mayo', 'Zone 1 (Poblacion)', 'Matti', 'Colorado'] }
+                davao_city: { name: 'Davao City', barangays: ['Buhangin', 'Talomo', 'Toril', 'Matina Crossing', 'Poblacion District', 'Maa', 'Sasa', 'Calinan'] },
+                digos: { name: 'Digos City', barangays: ['Zone 1 (Pob.)', 'San Jose', 'Tres de Mayo', 'Aplaya', 'Kapatagan'] },
+                santa_cruz: { name: 'Santa Cruz', barangays: ['Zone 1 (Pob.)', 'Astorga', 'Darong', 'Tagabuli'] }
             }
         },
-        leyte: {
-            name: 'Leyte',
+        davao_oriental: {
+            name: 'Davao Oriental',
             cities: {
-                tacloban: { name: 'Tacloban City', barangays: ['Anibong', 'Diit', 'San Jose', 'Marasbaras'] },
-                ormoc: { name: 'Ormoc City', barangays: ['Valencia', 'Cogon', 'Can-adieng', 'Linao'] }
+                mati: { name: 'Mati City', barangays: ['Central (Pob.)', 'Dahican', 'Matiao', 'Badas', 'Mayo'] },
+                banaybanay: { name: 'Banaybanay', barangays: ['Poblacion', 'Pintatagan', 'Mogbongcogon'] }
+            }
+        },
+        davao_de_oro: {
+            name: 'Davao de Oro',
+            cities: {
+                nabunturan: { name: 'Nabunturan', barangays: ['Poblacion', 'Mainit', 'Basak', 'Magsaysay'] },
+                monkayo: { name: 'Monkayo', barangays: ['Poblacion', 'Mt. Diwata', 'Naboc', 'Banlag'] }
+            }
+        },
+        davao_occidental: {
+            name: 'Davao Occidental',
+            cities: {
+                malita: { name: 'Malita', barangays: ['Poblacion', 'Fishing Village', 'Buhangin', 'Tubalan'] }
             }
         }
     };
@@ -47,7 +54,7 @@
             const raw = localStorage.getItem(key);
             if (!raw) return fallback;
             const parsed = JSON.parse(raw);
-            return Array.isArray(parsed) ? parsed : fallback;
+            return parsed !== null && parsed !== undefined ? parsed : fallback;
         } catch {
             return fallback;
         }
@@ -78,7 +85,7 @@
             id: uid('log'),
             timestamp: new Date().toISOString(),
             category,
-            actorName: actorName || 'System',
+            actorName: actorName || 'Super Admin',
             actorEmail: actorEmail || '',
             action,
             target: target || '',
@@ -89,102 +96,101 @@
         return logs[0];
     }
 
-    // ── Email Notifications & Outbox ────────────────────────────────
+    // ── Client / Custom Email Builder & Outbox ──────────────────────
     function getEmailLogs() {
         return readJson(EMAILS_KEY, []);
     }
 
-    function buildProfessionalEmail(type, payload) {
-        const dateFormatted = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-        if (type === 'account_approved') {
-            const to = payload.email;
-            const subject = 'Official Notice: Your AI Progres Houses Team Account Has Been Approved';
-            const body = [
-                `Dear ${payload.fullName},`,
-                '',
-                'Greetings from AI Progres Houses!',
-                '',
-                'We are pleased to inform you that your Team Member registration has been verified and officially APPROVED by the Super Admin.',
-                '',
-                'Account Summary:',
-                `- Account Name: ${payload.fullName}`,
-                `- Registered Email: ${payload.email}`,
-                `- Username: ${payload.username}`,
-                `- Account Tag: Team`,
-                `- Approval Date: ${dateFormatted}`,
-                '',
-                'You may now sign in to the Team Design Portal (super_admin2) using your registered email/username and password to upload house designs, architectural blueprints, protection assessments, and construction cost estimates for Super Admin review.',
-                '',
-                'Please keep your login credentials confidential and ensure all submitted architectural specifications comply with regional building standards.',
-                '',
-                'Best regards,',
-                'Super Admin Office (Admin)',
-                'AI Progres Houses — Residential Planning & Estimation System'
-            ].join('\n');
+    function buildEmailLinks(to, subject, body) {
+        return {
+            gmailUrl: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to || '')}&su=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`,
+            mailtoUrl: `mailto:${encodeURIComponent(to || '')}?subject=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`
+        };
+    }
 
-            return {
-                id: uid('eml'),
-                type,
-                to,
-                recipientName: payload.fullName,
-                subject,
-                body,
-                gmailUrl: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
-                mailtoUrl: `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
-                createdAt: new Date().toISOString()
-            };
-        }
+    function buildHouseOfferEmail({ to = '', recipientName = '', house = null, customSubject = '', customBody = '' } = {}) {
+        const recipientLine = (recipientName || '').trim() ? `Dear ${recipientName.trim()},` : 'Hello,';
+        let defaultSubject = 'AI Progres Houses — Is This the House You Want to Take?';
+        let defaultBody = '';
 
-        if (type === 'house_approved') {
-            const to = payload.createdByEmail || '';
-            const locStr = [payload.recommendedBarangay, payload.recommendedCity, payload.recommendedProvince].filter(Boolean).join(', ') || 'All Locations';
-            const totalFmt = '₱' + Math.round(Number(payload.totalCost) || 0).toLocaleString('en-US');
-            const areaCostFmt = '₱' + Math.round(Number(payload.areaCost) || 0).toLocaleString('en-US');
-            const subject = `Design Submission Approved & Published: "${payload.name}" — AI Progres Houses`;
-            const body = [
-                `Dear ${payload.createdByName},`,
+        if (house) {
+            const locStr = [house.recommendedBarangay, house.recommendedCity, house.recommendedProvince].filter(Boolean).join(', ') || 'All Locations';
+            const totalFmt = '₱' + Math.round(Number(house.totalCost) || 0).toLocaleString('en-US');
+            const areaCostFmt = '₱' + Math.round(Number(house.areaCost) || 0).toLocaleString('en-US');
+            defaultSubject = `House Proposal: "${house.name}" — Is This the House You Want to Take?`;
+            defaultBody = [
+                recipientLine,
                 '',
-                'Congratulations!',
+                'Is this the house you want to take?',
                 '',
-                `Your submitted residential design "${payload.name}" has been thoroughly reviewed and APPROVED by the Super Admin. It is now officially published live in the AI Progres Houses system (system.html).`,
-                '',
-                'Approved Submission Details:',
-                `- House Model: ${payload.name}`,
-                `- Floor Area & Quality: ${payload.area} m² (${String(payload.areaTier || 'residential').toUpperCase()})`,
-                `- Recommended Location: ${locStr} (${payload.recommendedRisk || 'All Risk Zones'})`,
-                `- Protection Rating: ${payload.safetyScore}`,
+                `Here are the complete specifications and estimated construction budget for "${house.name}" from AI Progres Houses:`,
+                `- House Model: ${house.name}`,
+                `- Configuration: ${house.floors} Floor(s) • ${house.beds} Bedroom(s) / ${house.baths} Bathroom(s)`,
+                `- Floor Area & Quality: ${house.area} m² (${String(house.areaTier || 'residential').toUpperCase()})`,
+                `- Recommended Place: ${locStr} (${house.recommendedRisk || 'All Risk Zones'})`,
+                `- Protection Rating: ${house.safetyScore}`,
                 `- Area-Based Construction Cost: ${areaCostFmt}`,
                 `- Total Estimated Budget: ${totalFmt}`,
-                `- Approval Date: ${dateFormatted}`,
                 '',
-                'Thank you for your valuable engineering and architectural contribution to the AI Progres Houses platform.',
+                'Please reply to this email if you want to take this house design or if you would like any adjustments.',
                 '',
                 'Best regards,',
-                'Super Admin Office (Admin)',
+                'Super Admin (Admin)',
                 'AI Progres Houses — Residential Planning & Estimation System'
             ].join('\n');
-
-            return {
-                id: uid('eml'),
-                type,
-                to,
-                recipientName: payload.createdByName,
-                subject,
-                body,
-                gmailUrl: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
-                mailtoUrl: `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
-                createdAt: new Date().toISOString()
-            };
+        } else {
+            defaultBody = [
+                recipientLine,
+                '',
+                'Is this the house you want to take?',
+                '',
+                'Please let us know your preferred house design, floor area, and location so we can finalize your construction estimate in AI Progres Houses.',
+                '',
+                'Best regards,',
+                'Super Admin (Admin)',
+                'AI Progres Houses — Residential Planning & Estimation System'
+            ].join('\n');
         }
-        return null;
+
+        const subject = customSubject || defaultSubject;
+        const body = customBody || defaultBody;
+        const links = buildEmailLinks(to, subject, body);
+        return {
+            id: uid('eml'),
+            to: (to || '').trim(),
+            recipientName: (recipientName || '').trim() || (to || '').trim(),
+            houseId: house ? house.id : '',
+            houseName: house ? house.name : '',
+            subject,
+            body,
+            gmailUrl: links.gmailUrl,
+            mailtoUrl: links.mailtoUrl,
+            createdAt: new Date().toISOString()
+        };
     }
 
     function recordEmailOutbox(emailObj, serverSent = false) {
-        if (!emailObj) return null;
+        if (!emailObj || !emailObj.to) return null;
+        const links = buildEmailLinks(emailObj.to, emailObj.subject, emailObj.body);
         const emails = getEmailLogs();
-        emails.unshift({ ...emailObj, serverSent: !!serverSent });
-        writeJson(EMAILS_KEY, emails.slice(0, 100));
-        addLog('Email', serverSent ? 'Sent Approval Email' : 'Prepared Approval Email', 'Super Admin (Admin)', 'admin@superadmin', emailObj.to, `Subject: "${emailObj.subject}"`, 'info');
+        const entry = {
+            ...emailObj,
+            gmailUrl: links.gmailUrl,
+            mailtoUrl: links.mailtoUrl,
+            serverSent: !!serverSent,
+            createdAt: emailObj.createdAt || new Date().toISOString()
+        };
+        emails.unshift(entry);
+        writeJson(EMAILS_KEY, emails.slice(0, 150));
+        addLog(
+            'Email',
+            serverSent ? 'Sent Email via Server' : 'Logged / Prepared Email',
+            'Super Admin (admin)',
+            'admin@aiprogres.ph',
+            entry.to,
+            `Subject: "${entry.subject}"${entry.houseName ? ` • House: ${entry.houseName}` : ''}`,
+            'info'
+        );
         return emails[0];
     }
 
@@ -198,7 +204,7 @@
         const p = (password || '').trim();
         if (u === 'admin' && p === 'admin123') {
             sessionStorage.setItem(MASTER_SESSION_KEY, '1');
-            addLog('Auth', 'Admin Login', 'Super Admin (admin)', 'admin@superadmin', 'Super Admin Console', 'Authenticated with Admin tag into Super Admin Portal.', 'success');
+            addLog('Auth', 'Admin Login', 'Super Admin (admin)', 'admin@aiprogres.ph', 'Super Admin Console', 'Authenticated with Admin tag into Super Admin Portal.', 'success');
             return { ok: true };
         }
         addLog('Auth', 'Failed Admin Login', u || 'Unknown', '', 'Super Admin Console', 'Invalid username or password attempt.', 'danger');
@@ -207,202 +213,30 @@
 
     function logoutMaster() {
         sessionStorage.removeItem(MASTER_SESSION_KEY);
-        addLog('Auth', 'Admin Logout', 'Super Admin (admin)', 'admin@superadmin', 'Super Admin Console', 'Signed out of Super Admin Portal.', 'info');
+        addLog('Auth', 'Admin Logout', 'Super Admin (admin)', 'admin@aiprogres.ph', 'Super Admin Console', 'Signed out of Super Admin Portal.', 'info');
     }
 
-    // ── Permanent Team Registration & Approval Workflow (Tag: Team) ─
-    function getAccounts() {
-        return readJson(ACCOUNTS_KEY, []);
-    }
-
-    function registerTeamMember({ fullName, email, username, password }) {
-        const nameClean = (fullName || '').trim();
-        const emailClean = (email || '').trim().toLowerCase();
-        const userClean = (username || '').trim().toLowerCase();
-        const passClean = (password || '');
-
-        if (!nameClean || nameClean.length < 2) {
-            return { ok: false, error: 'Please enter your full name.' };
-        }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailClean)) {
-            return { ok: false, error: 'Please enter a valid professional email address (e.g. name@gmail.com).' };
-        }
-        if (!userClean || userClean.length < 3 || userClean === 'admin') {
-            return { ok: false, error: 'Username must be at least 3 characters (and cannot be "admin").' };
-        }
-        if (!passClean || passClean.length < 4) {
-            return { ok: false, error: 'Password must be at least 4 characters.' };
-        }
-
-        const accounts = getAccounts();
-        if (accounts.some(a => a.email.toLowerCase() === emailClean)) {
-            return { ok: false, error: 'This email address is already registered.' };
-        }
-        if (accounts.some(a => a.username.toLowerCase() === userClean)) {
-            return { ok: false, error: 'This username is already taken.' };
-        }
-
-        const newAcc = {
-            id: uid('tm'),
-            fullName: nameClean,
-            email: emailClean,
-            role: 'Team',
-            username: userClean,
-            password: passClean,
-            status: 'Pending Approval',
-            registeredAt: new Date().toISOString(),
-            approvedAt: null,
-            lastLogin: null
-        };
-        accounts.unshift(newAcc);
-        writeJson(ACCOUNTS_KEY, accounts);
-        addLog('Registration', 'New Team Registration', nameClean, emailClean, `Team (@${userClean})`, 'Permanent registration submitted — waiting for Admin approval.', 'warning');
-        return { ok: true, account: newAcc };
-    }
-
-    function approveAccount(id) {
-        const accounts = getAccounts();
-        const acc = accounts.find(a => a.id === id);
-        if (!acc) return null;
-        acc.status = 'Approved';
-        acc.approvedAt = new Date().toISOString();
-        writeJson(ACCOUNTS_KEY, accounts);
-        addLog('Approval', 'Approved Team Account', acc.fullName, acc.email, `Team (@${acc.username})`, 'Admin approved access to super_admin2.html.', 'success');
-        const emailObj = buildProfessionalEmail('account_approved', acc);
-        return { account: acc, email: emailObj };
-    }
-
-    function rejectAccount(id) {
-        const accounts = getAccounts();
-        const acc = accounts.find(a => a.id === id);
-        if (!acc) return null;
-        acc.status = 'Rejected';
-        writeJson(ACCOUNTS_KEY, accounts);
-        addLog('Approval', 'Revoked / Rejected Account', acc.fullName, acc.email, `@${acc.username}`, 'Admin revoked access to super_admin2.html.', 'danger');
-        return acc;
-    }
-
-    function removeAccount(id) {
-        const accounts = getAccounts();
-        const acc = accounts.find(a => a.id === id);
-        if (!acc) return false;
-        const remaining = accounts.filter(a => a.id !== id);
-        writeJson(ACCOUNTS_KEY, remaining);
-        const cur = getCurrentTeamMember();
-        if (cur && cur.id === id) {
-            sessionStorage.removeItem(TEAM_SESSION_KEY);
-        }
-        addLog('Removal', 'Removed Team Account', acc.fullName, acc.email, `@${acc.username}`, 'Account permanently deleted by Admin.', 'danger');
-        return true;
-    }
-
-    // ── super_admin2 Team Member Login / Logout ─────────────────────
-    function loginTeamMember(loginIdentifier, password) {
-        const idClean = (loginIdentifier || '').trim().toLowerCase();
-        const passClean = (password || '');
-
-        if (!idClean || !passClean) {
-            return { ok: false, error: 'Please enter your email/username and password.' };
-        }
-
-        if (idClean === 'admin' && passClean === 'admin123') {
-            const adminObj = {
-                id: 'master_admin',
-                fullName: 'Super Admin',
-                email: 'admin@aiprogres.ph',
-                username: 'admin',
-                role: 'Admin',
-                status: 'Approved'
-            };
-            sessionStorage.setItem(TEAM_SESSION_KEY, JSON.stringify(adminObj));
-            addLog('Auth', 'Admin Logged In to super_admin2', adminObj.fullName, adminObj.email, 'super_admin2.html (Admin)', 'Super Admin signed into super_admin2.', 'success');
-            return { ok: true, user: adminObj };
-        }
-
-        const accounts = getAccounts();
-        const acc = accounts.find(a => a.email.toLowerCase() === idClean || a.username.toLowerCase() === idClean);
-        if (!acc) {
-            addLog('Auth', 'Unknown Team Login Attempt', idClean, idClean, 'super_admin2.html', 'Account does not exist.', 'danger');
-            return { ok: false, error: 'Account not found. Please register first.' };
-        }
-        if (acc.password !== passClean) {
-            addLog('Auth', 'Wrong Password in super_admin2', acc.fullName, acc.email, 'super_admin2.html', 'Incorrect password entered.', 'danger');
-            return { ok: false, error: 'Incorrect password.' };
-        }
-        if (acc.status === 'Pending Approval') {
-            addLog('Auth', 'Unapproved Login Blocked', acc.fullName, acc.email, 'super_admin2.html', 'Login blocked: waiting for Admin approval.', 'warning');
-            return { ok: false, error: 'Your account is still Pending Approval by the Super Admin. Please check your email once approved.' };
-        }
-        if (acc.status === 'Rejected') {
-            addLog('Auth', 'Revoked Account Login Blocked', acc.fullName, acc.email, 'super_admin2.html', 'Login blocked: account access was revoked by Admin.', 'danger');
-            return { ok: false, error: 'Your account access has been revoked by the Super Admin.' };
-        }
-
-        acc.lastLogin = new Date().toISOString();
-        writeJson(ACCOUNTS_KEY, accounts);
-
-        const sessionUser = {
-            id: acc.id,
-            fullName: acc.fullName,
-            email: acc.email,
-            username: acc.username,
-            role: 'Team',
-            status: acc.status
-        };
-        sessionStorage.setItem(TEAM_SESSION_KEY, JSON.stringify(sessionUser));
-        addLog('Auth', 'Team Member Logged In', acc.fullName, acc.email, 'super_admin2.html (Team)', `Signed in as ${acc.fullName} (${acc.email}).`, 'success');
-        return { ok: true, user: sessionUser };
-    }
-
-    function getCurrentTeamMember() {
-        try {
-            const raw = sessionStorage.getItem(TEAM_SESSION_KEY);
-            if (!raw) return null;
-            const parsed = JSON.parse(raw);
-            if (!parsed) return null;
-            if (parsed.id === 'master_admin') return parsed;
-            const accounts = getAccounts();
-            const live = accounts.find(a => a.id === parsed.id);
-            if (!live || live.status !== 'Approved') {
-                sessionStorage.removeItem(TEAM_SESSION_KEY);
-                return null;
-            }
-            return parsed;
-        } catch {
-            return null;
-        }
-    }
-
-    function logoutTeamMember() {
-        const cur = getCurrentTeamMember();
-        sessionStorage.removeItem(TEAM_SESSION_KEY);
-        if (cur) {
-            addLog('Auth', 'Team Member Logged Out', cur.fullName, cur.email, 'super_admin2.html', `${cur.fullName} signed out of super_admin2.`, 'info');
-        }
-    }
-
-    // ── Team Houses Upload -> Admin Approval -> Published in system.html ──
+    // ── Published Houses (Admin Builds Directly -> system.html) ─────
     function getHouses() {
         return readJson(HOUSES_KEY, []);
     }
 
     function publishTeamHouse(housePayload) {
-        const creator = getCurrentTeamMember();
+        if (!isMasterLoggedIn()) return null;
         const houses = getHouses();
         const ts = new Date().toISOString();
-        const isMaster = creator && creator.id === 'master_admin';
 
         const record = {
             ...housePayload,
-            id: housePayload.id || uid('team_house'),
-            approvalStatus: isMaster ? 'Approved' : 'Pending Approval',
-            createdById: creator ? creator.id : 'unknown',
-            createdByName: creator ? creator.fullName : 'Team Member',
-            createdByEmail: creator ? creator.email : '',
-            createdByTag: isMaster ? 'Admin' : 'Team',
+            id: housePayload.id || uid('admin_house'),
+            approvalStatus: 'Approved',
+            createdById: 'master_admin',
+            createdByName: 'Super Admin',
+            createdByEmail: 'admin@aiprogres.ph',
+            createdByTag: 'Admin',
             createdAt: ts,
             updatedAt: ts,
-            approvedAt: isMaster ? ts : null
+            approvedAt: ts
         };
 
         houses.unshift(record);
@@ -411,52 +245,18 @@
         const locStr = [record.recommendedBarangay, record.recommendedCity, record.recommendedProvince].filter(Boolean).join(', ');
         addLog(
             'House Upload',
-            isMaster ? 'Admin Published House to system.html' : 'Submitted House for Admin Approval',
-            record.createdByName,
-            record.createdByEmail,
+            'Published House to system.html',
+            'Super Admin (admin)',
+            'admin@aiprogres.ph',
             record.name,
-            `Area: ${record.area} m² (${record.areaTier}) • Location: ${locStr} (${record.recommendedRisk}) • Protection: ${record.safetyScore} • Area Cost: ₱${Math.round(record.areaCost || 0).toLocaleString('en-US')} • Total Budget: ₱${Math.round(record.totalCost || 0).toLocaleString('en-US')} • Status: ${record.approvalStatus}`,
-            isMaster ? 'success' : 'warning'
+            `Area: ${record.area} m² (${record.areaTier}) • Location: ${locStr} (${record.recommendedRisk}) • Protection: ${record.safetyScore} • Area Cost: ₱${Math.round(record.areaCost || 0).toLocaleString('en-US')} • Total Budget: ₱${Math.round(record.totalCost || 0).toLocaleString('en-US')}`,
+            'success'
         );
         return record;
     }
 
-    function approveHouse(houseId) {
-        const houses = getHouses();
-        const h = houses.find(x => x.id === houseId);
-        if (!h) return null;
-        h.approvalStatus = 'Approved';
-        h.approvedAt = new Date().toISOString();
-        writeJson(HOUSES_KEY, houses);
-
-        addLog(
-            'Approval',
-            'Approved House Upload to system.html',
-            'Super Admin (admin)',
-            'admin@superadmin',
-            h.name,
-            `Approved house by ${h.createdByName} (${h.createdByEmail}) — now live in system.html.`,
-            'success'
-        );
-        const emailObj = h.createdByEmail ? buildProfessionalEmail('house_approved', h) : null;
-        return { house: h, email: emailObj };
-    }
-
-    function rejectHouse(houseId) {
-        const houses = getHouses();
-        const h = houses.find(x => x.id === houseId);
-        if (!h) return null;
-        h.approvalStatus = 'Rejected';
-        writeJson(HOUSES_KEY, houses);
-        addLog('Approval', 'Rejected House Upload', 'Super Admin (admin)', 'admin@superadmin', h.name, `Rejected upload by ${h.createdByName}; hidden from system.html.`, 'danger');
-        return h;
-    }
-
     function removeTeamHouse(houseId) {
-        // Strictly only Super Admin can remove uploaded houses
-        if (!isMasterLoggedIn()) {
-            return false;
-        }
+        if (!isMasterLoggedIn()) return false;
         const houses = getHouses();
         const target = houses.find(h => h.id === houseId);
         if (!target) return false;
@@ -466,9 +266,9 @@
             'Removal',
             'Admin Removed House',
             'Super Admin (admin)',
-            'admin@superadmin',
+            'admin@aiprogres.ph',
             target.name,
-            `Removed house (${target.area} m², Total ₱${Math.round(target.totalCost || 0).toLocaleString('en-US')}) originally created by ${target.createdByName}.`,
+            `Removed house (${target.area} m², Total ₱${Math.round(target.totalCost || 0).toLocaleString('en-US')}) from system.html.`,
             'danger'
         );
         return true;
@@ -478,14 +278,13 @@
         if (typeof cb !== 'function') return;
         global.addEventListener('sa_store_updated', cb);
         global.addEventListener('storage', (e) => {
-            if (e.key === ACCOUNTS_KEY || e.key === HOUSES_KEY || e.key === LOGS_KEY || e.key === EMAILS_KEY) {
+            if (e.key === HOUSES_KEY || e.key === LOGS_KEY || e.key === EMAILS_KEY) {
                 cb();
             }
         });
     }
 
     global.SuperAdminStore = {
-        ACCOUNTS_KEY,
         HOUSES_KEY,
         LOGS_KEY,
         EMAILS_KEY,
@@ -493,22 +292,14 @@
         isMasterLoggedIn,
         verifyMasterLogin,
         logoutMaster,
-        getAccounts,
-        registerTeamMember,
-        approveAccount,
-        rejectAccount,
-        removeAccount,
-        loginTeamMember,
-        getCurrentTeamMember,
-        logoutTeamMember,
         getHouses,
         publishTeamHouse,
-        approveHouse,
-        rejectHouse,
         removeTeamHouse,
         getLogs,
         addLog,
         getEmailLogs,
+        buildEmailLinks,
+        buildHouseOfferEmail,
         recordEmailOutbox,
         subscribe
     };
