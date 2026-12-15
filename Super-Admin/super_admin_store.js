@@ -6,6 +6,7 @@
     const HOUSES_KEY = 'AIPROGRES_TEAM_HOUSES_V1';
     const LOGS_KEY = 'AIPROGRES_TEAM_LOGS_V1';
     const EMAILS_KEY = 'AIPROGRES_EMAIL_LOG_V1';
+    const INFO_USERS_KEY = 'AIPROGRES_INFO_USERS_V1';
     const MASTER_SESSION_KEY = 'AIPROGRES_MASTER_SESSION_V1';
 
     const LOCATION_CATALOG = {
@@ -274,11 +275,48 @@
         return true;
     }
 
+    // ── Registered Users from Information Website (Firebase + Local) ─
+    function getInfoUsers() {
+        return readJson(INFO_USERS_KEY, []);
+    }
+
+    function mergeFirebaseInfoUsers(fbUsers) {
+        if (!Array.isArray(fbUsers)) return getInfoUsers();
+        const existing = getInfoUsers();
+        const map = new Map();
+        existing.forEach(u => {
+            const key = (u.uid || u.email || '').toLowerCase();
+            if (key) map.set(key, u);
+        });
+        fbUsers.forEach(u => {
+            const key = (u.uid || u.email || '').toLowerCase();
+            if (!key) return;
+            const prev = map.get(key) || {};
+            map.set(key, { ...prev, ...u });
+        });
+        const merged = Array.from(map.values()).sort((a, b) =>
+            String(b.registeredAt || b.lastLoginAt || '').localeCompare(String(a.registeredAt || a.lastLoginAt || ''))
+        );
+        writeJson(INFO_USERS_KEY, merged);
+        return merged;
+    }
+
+    function removeInfoUser(uidOrEmail) {
+        if (!isMasterLoggedIn()) return false;
+        const key = String(uidOrEmail || '').toLowerCase();
+        const users = getInfoUsers();
+        const target = users.find(u => (u.uid && u.uid.toLowerCase() === key) || (u.email && u.email.toLowerCase() === key));
+        if (!target) return false;
+        writeJson(INFO_USERS_KEY, users.filter(u => u !== target));
+        addLog('Removal', 'Removed Info User Record', 'Super Admin (admin)', 'admin@aiprogres.ph', target.email || target.fullName, `Removed user record (${target.fullName}) from Super Admin view.`, 'danger');
+        return true;
+    }
+
     function subscribe(cb) {
         if (typeof cb !== 'function') return;
         global.addEventListener('sa_store_updated', cb);
         global.addEventListener('storage', (e) => {
-            if (e.key === HOUSES_KEY || e.key === LOGS_KEY || e.key === EMAILS_KEY) {
+            if (e.key === HOUSES_KEY || e.key === LOGS_KEY || e.key === EMAILS_KEY || e.key === INFO_USERS_KEY) {
                 cb();
             }
         });
@@ -288,6 +326,7 @@
         HOUSES_KEY,
         LOGS_KEY,
         EMAILS_KEY,
+        INFO_USERS_KEY,
         LOCATION_CATALOG,
         isMasterLoggedIn,
         verifyMasterLogin,
@@ -295,6 +334,9 @@
         getHouses,
         publishTeamHouse,
         removeTeamHouse,
+        getInfoUsers,
+        mergeFirebaseInfoUsers,
+        removeInfoUser,
         getLogs,
         addLog,
         getEmailLogs,
