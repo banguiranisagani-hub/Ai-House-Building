@@ -234,7 +234,311 @@
         });
     }
 
+    function initDemoPlayer() {
+        const frame = document.getElementById('systemDemoVideo');
+        if (!frame) return;
+        const stage = frame.parentElement;
+
+        if (window.location.protocol === 'file:' && stage) {
+            stage.innerHTML = `
+                <a class="yt-file-fallback" href="https://youtu.be/PHo2Yv4sn8U" target="_blank" rel="noopener noreferrer">
+                    <img src="System%20image/Front%20page%20-1.png" alt="AI Progres Houses Demo Preview">
+                    <span class="yt-fallback-overlay">
+                        <span class="yt-play-circle"><i class="fa-solid fa-play"></i></span>
+                        <strong style="color:white;font-family:var(--font-display);font-size:1.05rem;">Watch System Demo on YouTube</strong>
+                        <span style="color:#cbd5e1;font-size:0.8rem;max-width:420px;">Embedded YouTube players require HTTP/HTTPS (GitHub Pages or localhost). Click here to watch directly on YouTube.</span>
+                    </span>
+                </a>
+            `;
+        }
+    }
+
+    // ── FIREBASE AUTH GATE + SUPER ADMIN REGISTRATION SYNC ──────────
+    const FIREBASE_CONFIG = {
+        apiKey: "AIzaSyB43GFJM468CUfq6xvGqOiy0OpP2uerhvI",
+        authDomain: "ai-powered-housing.firebaseapp.com",
+        projectId: "ai-powered-housing",
+        storageBucket: "ai-powered-housing.firebasestorage.app",
+        messagingSenderId: "458409793243",
+        appId: "1:458409793243:web:aa5df96f5d28d62f875efe"
+    };
+
+    const SYSTEM_LIVE_URL = 'https://ai-houses-building.netlify.app/system';
+    const INFO_USERS_KEY = 'AIPROGRES_INFO_USERS_V1';
+    const TEAM_LOGS_KEY = 'AIPROGRES_TEAM_LOGS_V1';
+
+    function showAuthAlert(el, msg, type) {
+        if (!el) return;
+        if (!msg) {
+            el.className = 'auth-alert';
+            el.textContent = '';
+            return;
+        }
+        el.className = 'auth-alert ' + (type === 'ok' ? 'ok' : 'err');
+        el.textContent = msg;
+    }
+
+    function encodeInfoAuthToken(user) {
+        const payload = {
+            uid: user.uid,
+            email: user.email || '',
+            name: user.displayName || '',
+            ts: Date.now(),
+            sig: 'ai_progres_auth_v1'
+        };
+        return btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+    }
+
+    function saveLocalInfoUser(record, logAction) {
+        try {
+            const list = JSON.parse(localStorage.getItem(INFO_USERS_KEY) || '[]');
+            const idx = list.findIndex(u =>
+                (u.uid && record.uid && u.uid === record.uid) ||
+                (u.email && record.email && u.email.toLowerCase() === record.email.toLowerCase())
+            );
+            if (idx >= 0) {
+                list[idx] = { ...list[idx], ...record };
+            } else {
+                list.unshift(record);
+            }
+            localStorage.setItem(INFO_USERS_KEY, JSON.stringify(list));
+
+            if (logAction) {
+                const logs = JSON.parse(localStorage.getItem(TEAM_LOGS_KEY) || '[]');
+                logs.unshift({
+                    id: 'log_' + Date.now().toString(36),
+                    timestamp: new Date().toISOString(),
+                    category: 'User Auth',
+                    actorName: record.fullName || record.email,
+                    actorEmail: record.email,
+                    action: logAction,
+                    target: 'Information Website',
+                    details: `${logAction}: ${record.fullName || ''} (${record.email}) via Firebase Authentication.`,
+                    severity: 'success'
+                });
+                localStorage.setItem(TEAM_LOGS_KEY, JSON.stringify(logs.slice(0, 300)));
+            }
+        } catch (e) {}
+    }
+
+    function updateSystemDestinationLinks(user) {
+        const token = encodeInfoAuthToken(user);
+        try {
+            sessionStorage.setItem('AIPROGRES_INFO_AUTH', token);
+        } catch (e) {}
+
+        const params = new URLSearchParams(window.location.search);
+        const nextUrl = params.get('next');
+        let baseTarget = SYSTEM_LIVE_URL;
+        if (nextUrl && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(nextUrl)) {
+            baseTarget = nextUrl.split('?')[0];
+        }
+        const sep = baseTarget.includes('?') ? '&' : '?';
+        const finalUrl = `${baseTarget}${sep}info_auth=${encodeURIComponent(token)}`;
+
+        document.querySelectorAll('a[data-system-link]').forEach(a => {
+            a.setAttribute('href', finalUrl);
+        });
+    }
+
+    function mapFirebaseError(err) {
+        const code = (err && err.code) ? err.code : '';
+        switch (code) {
+            case 'auth/email-already-in-use':
+                return 'This email is already registered. Please sign in or use a different email address.';
+            case 'auth/invalid-email':
+                return 'Please enter a valid email address.';
+            case 'auth/weak-password':
+                return 'Password must be at least 6 characters long.';
+            case 'auth/user-not-found':
+            case 'auth/wrong-password':
+            case 'auth/invalid-credential':
+                return 'Invalid email or password. Please check your credentials and try again.';
+            case 'auth/too-many-requests':
+                return 'Too many failed attempts. Please wait a moment and try again.';
+            case 'auth/network-request-failed':
+                return 'Network error while connecting to Firebase. Please check your internet connection.';
+            default:
+                return (err && err.message) ? err.message : 'Authentication error. Please try again.';
+        }
+    }
+
+    function initFirebaseAuth() {
+        const gateEl = document.getElementById('authGateScreen');
+        const shellEl = document.getElementById('infoAppShell');
+        const tabSignIn = document.getElementById('tabSignIn');
+        const tabRegister = document.getElementById('tabRegister');
+        const loginForm = document.getElementById('loginForm');
+        const registerForm = document.getElementById('registerForm');
+        const loginAlert = document.getElementById('loginAlert');
+        const regAlert = document.getElementById('regAlert');
+        const userPill = document.getElementById('authUserPill');
+        const btnSignOut = document.getElementById('btnSignOut');
+
+        let setTab = () => {};
+        if (tabSignIn && tabRegister) {
+            setTab = (mode) => {
+                const isReg = mode === 'register';
+                tabSignIn.classList.toggle('active', !isReg);
+                tabRegister.classList.toggle('active', isReg);
+                loginForm.classList.toggle('active', !isReg);
+                registerForm.classList.toggle('active', isReg);
+                showAuthAlert(loginAlert, '');
+                showAuthAlert(regAlert, '');
+            };
+            tabSignIn.addEventListener('click', () => setTab('login'));
+            tabRegister.addEventListener('click', () => setTab('register'));
+        }
+
+        if (typeof firebase === 'undefined') {
+            showAuthAlert(loginAlert, 'Firebase SDK failed to load. Please check your internet connection and refresh.');
+            return;
+        }
+
+        if (!firebase.apps || !firebase.apps.length) {
+            firebase.initializeApp(FIREBASE_CONFIG);
+        }
+        const auth = firebase.auth();
+        let db = null;
+        try {
+            db = firebase.firestore();
+        } catch (e) {}
+
+        let isRegisteringUser = false;
+
+        auth.onAuthStateChanged((user) => {
+            if (user && !isRegisteringUser) {
+                gateEl.style.display = 'none';
+                shellEl.style.display = 'block';
+                const display = user.displayName ? `${user.displayName} (${user.email})` : user.email;
+                if (userPill) {
+                    userPill.innerHTML = '<i class="fa-solid fa-user-check"></i> ';
+                    userPill.appendChild(document.createTextNode(display || 'User'));
+                }
+                updateSystemDestinationLinks(user);
+            } else if (!user) {
+                shellEl.style.display = 'none';
+                gateEl.style.display = 'flex';
+                try { sessionStorage.removeItem('AIPROGRES_INFO_AUTH'); } catch (e) {}
+            }
+        });
+
+        if (loginForm) {
+            loginForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                showAuthAlert(loginAlert, '');
+                const email = document.getElementById('loginEmail').value.trim();
+                const pw = document.getElementById('loginPassword').value;
+                const btn = document.getElementById('btnLoginSubmit');
+                if (!email || !pw) {
+                    showAuthAlert(loginAlert, 'Please enter both your email and password.');
+                    return;
+                }
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Signing In...';
+                try {
+                    const cred = await auth.signInWithEmailAndPassword(email, pw);
+                    const nowIso = new Date().toISOString();
+                    const rec = {
+                        uid: cred.user.uid,
+                        fullName: cred.user.displayName || email.split('@')[0],
+                        email: (cred.user.email || email).toLowerCase(),
+                        lastLoginAt: nowIso
+                    };
+                    saveLocalInfoUser(rec, 'User Login');
+                    if (db) {
+                        db.collection('registered_users').doc(cred.user.uid).set(rec, { merge: true }).catch(() => {});
+                    }
+                    loginForm.reset();
+                } catch (err) {
+                    showAuthAlert(loginAlert, mapFirebaseError(err));
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Sign In to Information System';
+                }
+            });
+        }
+
+        if (registerForm) {
+            registerForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                showAuthAlert(regAlert, '');
+                const fullName = document.getElementById('regName').value.trim();
+                const email = document.getElementById('regEmail').value.trim().toLowerCase();
+                const pw = document.getElementById('regPassword').value;
+                const cf = document.getElementById('regConfirm').value;
+                const btn = document.getElementById('btnRegSubmit');
+
+                if (!fullName) {
+                    showAuthAlert(regAlert, 'Please enter your full name.');
+                    return;
+                }
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                    showAuthAlert(regAlert, 'Please enter a valid email address.');
+                    return;
+                }
+                if (pw.length < 6) {
+                    showAuthAlert(regAlert, 'Password must be 6 or more characters.');
+                    return;
+                }
+                if (pw !== cf) {
+                    showAuthAlert(regAlert, 'Passwords do not match.');
+                    return;
+                }
+
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Registering Account...';
+                isRegisteringUser = true;
+                try {
+                    const cred = await auth.createUserWithEmailAndPassword(email, pw);
+                    await cred.user.updateProfile({ displayName: fullName });
+                    const nowIso = new Date().toISOString();
+                    const userRecord = {
+                        uid: cred.user.uid,
+                        fullName,
+                        email,
+                        source: 'Information Website',
+                        status: 'Active',
+                        registeredAt: nowIso,
+                        lastLoginAt: ''
+                    };
+                    saveLocalInfoUser(userRecord, 'User Registered');
+                    if (db) {
+                        try {
+                            await db.collection('registered_users').doc(cred.user.uid).set(userRecord, { merge: true });
+                        } catch (fsErr) {}
+                    }
+                    // Do not enter Information System yet — sign out and direct user to Sign In tab
+                    await auth.signOut();
+                    isRegisteringUser = false;
+                    registerForm.reset();
+                    setTab('login');
+                    document.getElementById('loginEmail').value = email;
+                    document.getElementById('loginPassword').value = '';
+                    showAuthAlert(loginAlert, 'Your account has been registered! Please sign in with your email and password to enter.', 'ok');
+                } catch (err) {
+                    isRegisteringUser = false;
+                    showAuthAlert(regAlert, mapFirebaseError(err));
+                } finally {
+                    isRegisteringUser = false;
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Register Account';
+                }
+            });
+        }
+
+        if (btnSignOut) {
+            btnSignOut.addEventListener('click', async () => {
+                try {
+                    await auth.signOut();
+                } catch (e) {}
+            });
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
+        initFirebaseAuth();
+        initDemoPlayer();
         initWalkthroughTabs();
         initGalleryFilters();
         renderGallery();
