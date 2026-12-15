@@ -17,9 +17,58 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Shared Styles -->
     <link rel="stylesheet" href="style.css">
-    <!-- Mark that user has visited the Dashboard -->
+    <!-- Require authenticated Information Website login before entering System -->
     <script>
-        sessionStorage.setItem('visitedDashboard', '1');
+        (function () {
+            var AUTH_KEY = 'AIPROGRES_INFO_AUTH';
+            var MAX_AGE_MS = 24 * 60 * 60 * 1000;
+            var isValid = false;
+
+            function checkToken(raw) {
+                if (!raw) return false;
+                try {
+                    var parsed = JSON.parse(decodeURIComponent(escape(atob(raw))));
+                    return !!(parsed && parsed.sig === 'ai_progres_auth_v1' && parsed.email && parsed.uid && parsed.ts && (Date.now() - parsed.ts) < MAX_AGE_MS);
+                } catch (e) {
+                    return false;
+                }
+            }
+
+            try {
+                var params = new URLSearchParams(window.location.search);
+                var urlToken = params.get('info_auth') || '';
+                if (urlToken && checkToken(urlToken)) {
+                    sessionStorage.setItem(AUTH_KEY, urlToken);
+                    isValid = true;
+                    if (window.history && window.history.replaceState) {
+                        params.delete('info_auth');
+                        var cleanQs = params.toString();
+                        window.history.replaceState(null, '', window.location.pathname + (cleanQs ? '?' + cleanQs : ''));
+                    }
+                } else {
+                    var stored = sessionStorage.getItem(AUTH_KEY);
+                    if (stored && checkToken(stored)) {
+                        isValid = true;
+                    }
+                }
+            } catch (e) {
+                isValid = false;
+            }
+
+            if (!isValid) {
+                document.documentElement.style.display = 'none';
+                var host = window.location.hostname || '';
+                var isLocal = (window.location.protocol === 'file:' || host === 'localhost' || host === '127.0.0.1');
+                if (isLocal) {
+                    window.location.replace('Information%20website%20for%20the%20AI-House/index.html?next=' + encodeURIComponent(window.location.href));
+                } else {
+                    window.location.replace('https://davebanguiran.github.io/infromation/');
+                }
+                return;
+            }
+
+            sessionStorage.setItem('visitedDashboard', '1');
+        })();
     </script>
 </head>
 
